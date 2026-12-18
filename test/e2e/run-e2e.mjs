@@ -148,7 +148,7 @@ try {
 
 // ---- verify the PDFs themselves
 const py = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const v = spawnSync(py, [path.join(root, 'test', 'e2e', 'verify_pdfs.py'), pdfDir, realDir, genDir], { encoding: 'utf8' });
+const v = spawnSync(py, [path.join(root, 'test', 'e2e', 'verify_pdfs.py'), pdfDir, realDir, genDir], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
 process.stdout.write(v.stdout || '');
 process.stderr.write(v.stderr || '');
 if (v.status !== 0) failures.push('PDF verification failed');

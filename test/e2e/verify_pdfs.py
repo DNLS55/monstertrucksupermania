@@ -20,6 +20,9 @@ from PIL import Image, ImageCms, ImageOps
 from pypdf import PdfReader
 
 pillow_heif.register_heif_opener()
+# Windows consoles default to cp1252; file names here include ×, é and CJK.
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 pdf_dir = sys.argv[1]
 fixture_dirs = sys.argv[2:]
