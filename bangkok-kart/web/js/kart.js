@@ -16,7 +16,7 @@ export class Kart {
     this.pos = new THREE.Vector3(); this.heading = 0; this.vx = 0; this.vz = 0; this.vy = 0;
     this.speed = 0; this.steerVis = 0;
     this.drift = 0; this.driftTime = 0; this.hopT = 0;
-    this.boost = 0; this.spin = 0; this.squash = 0; this.turbo = 0; this.shield = 0; this.stink = 0; this.ph = Math.random() * 6;
+    this.boost = 0; this.spin = 0; this.squash = 0; this.turbo = 0; this.shield = 0; this.stink = 0; this.chilli = 0; this.ph = Math.random() * 6;
     this.item = null; this.roulette = 0;
     this.lap = 0; this.progress = 0; this.s = 0; this.i = -1; this.lat = 0; this.halfDone = false;
     this.finished = false; this.finishTime = 0; this.place = 1;
@@ -30,6 +30,7 @@ export class Kart {
     const half = track.half;
     let steer = inp.steer, accel = inp.accel, brake = inp.brake;
     if (this.spin > 0) { this.spin -= dt; steer = 0; accel = 0; brake = 0.3; this.drift = 0; }
+    if (this.stink > 0) { this.stink -= dt; this.stinkT = (this.stinkT || 0) + dt; steer = steer * 0.75 + Math.sin(this.stinkT * 6.5) * 0.3; } // dizzy from the durian smell
     if (this.turbo > 0) { // autopilot tuk-tuk: follow the centre line at high speed
       this.turbo -= dt;
       const tgt = track.at(this.s + 18, this.lat * 0.9);
@@ -55,6 +56,8 @@ export class Kart {
     const surface = this.offroad && this.boost <= 0 && this.turbo <= 0 ? 0.55 : 1;
     let vmax = this.maxSpeed * surface;
     if (this.boost > 0) { vmax *= 1.38; this.boost -= dt; }
+    if (this.chilli > 0) { vmax *= 1.16; this.chilli -= dt; } // Chilli Super Boost: hotter than a normal boost
+    if (this.stink > 0) vmax *= 0.62;
     if (this.turbo > 0) vmax = this.opts.maxSpeed * 1.55;
     if (this.squash > 0) { vmax *= 0.6; this.squash -= dt; }
     if (accel > 0) f += (this.boost > 0 || this.turbo > 0 ? 30 : 13 * this.stats.accel * (1 - Math.max(0, f) / (vmax + 0.01) * 0.55)) * accel * dt;

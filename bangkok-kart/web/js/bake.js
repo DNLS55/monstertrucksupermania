@@ -94,7 +94,7 @@ function flipWinding(g) {
   }
 }
 
-function concat(list) {
+export function concat(list) { // joins non-indexed geometries with the same attributes
   let n = 0; for (const g of list) n += g.attributes.position.count;
   const out = new THREE.BufferGeometry();
   for (const name of Object.keys(list[0].attributes)) {

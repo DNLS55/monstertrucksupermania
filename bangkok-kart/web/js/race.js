@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { Kart, buildKartModel } from './kart.js';
 import { wrapAngle } from './track.js';
 import { Particles } from './fx.js';
+import { concat } from './bake.js';
 
 export const ITEMS = ['chilli', 'coconut', 'durian', 'horn', 'turbo'];
-export const ITEM_NAMES = { chilli: 'Chilli Boost', coconut: 'Coconut', durian: 'Durian', horn: 'Tuk-tuk Horn', turbo: 'Turbo Tuk-tuk' };
+export const ITEM_NAMES = { chilli: 'Chilli Super Boost', coconut: 'Coconut', durian: 'Durian Stink Attack', horn: 'Tuk-tuk Horn', turbo: 'Turbo Tuk-tuk' };
 const SPEEDS = { easy: 21, normal: 26, fast: 31 };
 
 export class Race {
@@ -99,11 +100,12 @@ export class Race {
   useItem(k) {
     const it = k.item; if (!it) return; k.item = null;
     const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
-    if (it === 'chilli') { k.boost = Math.max(k.boost, 1.5); this.emit('boost', k); }
+    if (it === 'chilli') { k.boost = Math.max(k.boost, 2.6); k.chilli = 2.6; this.emit('chilli', k); }
     else if (it === 'turbo') { k.turbo = 4.2; k.drift = 0; this.emit('turbo', k); this.attachTurbo(k); }
-    else if (it === 'durian') {
-      const m = durianMesh(); m.position.set(k.pos.x - fx * 2.8, 0.55, k.pos.z - fz * 2.8); this.itemGroup.add(m);
-      this.hazards.push({ m, x: m.position.x, z: m.position.z, owner: k, age: 0 }); this.emit('drop', k);
+    else if (it === 'durian') { // lobbed ahead at the kart in front; bursts into a stink cloud where it lands
+      const m = durianMesh(); this.itemGroup.add(m);
+      this.projectiles.push({ m, durian: true, s: k.s + 3, lat: k.lat, speed: Math.max(k.speed, 0) + 18, owner: k, age: 0, life: 2.6 });
+      this.emit('throw', k);
     } else if (it === 'coconut') {
       const m = coconutMesh(); this.itemGroup.add(m);
       this.projectiles.push({ m, s: k.s + 3, lat: k.lat, speed: Math.max(k.speed, 0) + 22, owner: k, age: 0, life: 6 });
@@ -127,6 +129,13 @@ export class Race {
     k.m.body.add(g); k.turboShell = g;
   }
 
+  stinkCloud(x, z, owner) {
+    const m = stinkMesh(); m.position.set(x, 0, z); this.itemGroup.add(m);
+    this.hazards.push({ m, cloud: true, x, z, r: 7, owner, age: 0, life: 7 });
+    for (let i = 0; i < 30; i++) this.dust.emit(x, 1, z, (Math.random() - 0.5) * 8, 1 + Math.random() * 3, (Math.random() - 0.5) * 8, '#9fd14a', 1.4, 1.5, 0.5);
+    this.emit('splat', owner, { x, z });
+  }
+
   hit(k, time = 1.1) {
     if (k.turbo > 0 || k.finished || k.invuln > 0) return;
     k.spin = Math.max(k.spin, time); k.invuln = time + 1.6; k.boost = 0; k.drift = 0; k.vy = 3;
@@ -140,7 +149,8 @@ export class Race {
     // avoid hazards ahead
     for (const h of this.hazards) {
       const p = tr.project(h.x, h.z, k.i); const ds = p.s - k.s;
-      if (ds > 0 && ds < 28 && Math.abs(p.lat - ai.lane) < 2.6) ai.lane = p.lat + (p.lat > 0 ? -4 : 4);
+      const w = h.cloud ? h.r + 1.5 : 2.6;
+      if (ds > 0 && ds < 28 + (h.cloud ? 10 : 0) && Math.abs(p.lat - ai.lane) < w) ai.lane = p.lat + (p.lat > 0 ? -1 : 1) * (w + 1.5);
     }
     const la = 9 + Math.max(0, k.speed) * 0.5;
     const tgt = tr.at(k.s + la, Math.max(-tr.half + 1.5, Math.min(tr.half - 1.5, ai.lane)));
@@ -236,7 +246,7 @@ export class Race {
         A.pos.x -= nx * over * sa; A.pos.z -= nz * over * sa; B.pos.x += nx * over * sb; B.pos.z += nz * over * sb;
         const rv = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz;
         if (rv < 0) { const j = -rv * 1.2; A.vx -= nx * j * sa; A.vz -= nz * j * sa; B.vx += nx * j * sb; B.vz += nz * j * sb; }
-        if (A.turbo > 0 && B.turbo <= 0) this.hit(B, 0.8); else if (B.turbo > 0 && A.turbo <= 0) this.hit(A, 0.8);
+        if ((A.turbo > 0 || A.chilli > 0) && B.turbo <= 0 && B.chilli <= 0) this.hit(B, 0.8); else if ((B.turbo > 0 || B.chilli > 0) && A.turbo <= 0 && A.chilli <= 0) this.hit(A, 0.8);
         if (A.human || B.human) this.emit('bump', A.human ? A : B);
       }
     }
@@ -263,17 +273,35 @@ export class Race {
       let target = null, best = 30;
       for (const k of this.karts) { if (k === p.owner && p.age < 1) continue; const ds = k.s - p.s; const dd = tr.closed ? ((ds % tr.length) + tr.length) % tr.length : ds; if (dd > 0 && dd < best) { best = dd; target = k; } }
       if (target) p.lat += Math.max(-5 * dt, Math.min(5 * dt, target.lat - p.lat));
-      const q = tr.at(p.s, p.lat); p.m.position.set(q.x, 0.6 + Math.abs(Math.sin(p.age * 9)) * 0.5, q.z); p.m.rotation.x += dt * 12;
-      if (!tr.closed && p.s > tr.length) p.age = p.life;
-      for (const k of this.karts) {
-        if (k === p.owner && p.age < 0.6) continue;
-        if ((k.pos.x - q.x) ** 2 + (k.pos.z - q.z) ** 2 < 1.7 * 1.7) { this.hit(k); p.age = p.life; break; }
+      const q = tr.at(p.s, p.lat);
+      if (p.durian) { // a high lob, spinning
+        p.m.position.set(q.x, 0.7 + Math.sin(Math.min(1, p.age / p.life) * Math.PI) * 7, q.z); p.m.rotation.x += dt * 6; p.m.rotation.z += dt * 4;
+        if (target && best < 4) p.age = p.life; // lands on the kart it was thrown at
+        if (p.age >= p.life) this.stinkCloud(q.x, q.z, p.owner);
+      } else {
+        p.m.position.set(q.x, 0.6 + Math.abs(Math.sin(p.age * 9)) * 0.5, q.z); p.m.rotation.x += dt * 12;
+        for (const k of this.karts) {
+          if (k === p.owner && p.age < 0.6) continue;
+          if ((k.pos.x - q.x) ** 2 + (k.pos.z - q.z) ** 2 < 1.7 * 1.7) { this.hit(k); p.age = p.life; break; }
+        }
       }
+      if (!tr.closed && p.s > tr.length) p.age = p.life;
       if (p.age >= p.life) this.itemGroup.remove(p.m);
     }
     this.projectiles = this.projectiles.filter((p) => p.age < p.life);
     for (const h of this.hazards) {
       h.age += dt; h.m.rotation.y += dt;
+      if (h.cloud) { // the stink cloud billows, drifts and fades; anyone driving through it gets a nose full
+        const a = Math.min(1, h.age * 3) * Math.max(0, Math.min(1, (h.life - h.age) / 1.2)), sc = 0.6 + Math.min(1, h.age * 2) * 0.5 + Math.sin(h.age * 3) * 0.05;
+        h.m.scale.set(sc, sc * (0.9 + Math.sin(h.age * 2.3) * 0.08), sc); h.m.material.opacity = 0.55 * a;
+        if (Math.random() < 0.5) this.dust.emit(h.x + (Math.random() - 0.5) * 9, 0.5 + Math.random() * 2, h.z + (Math.random() - 0.5) * 9, (Math.random() - 0.5), 0.6 + Math.random(), (Math.random() - 0.5), Math.random() < 0.5 ? '#9fd14a' : '#c9d65b', 1.1, 1.6, -0.2);
+        for (const k of this.karts) {
+          if ((k === h.owner && h.age < 1.5) || k.turbo > 0 || k.finished) continue;
+          if ((k.pos.x - h.x) ** 2 + (k.pos.z - h.z) ** 2 < h.r * h.r && k.stink <= 0.3) { k.stink = 2.6; k.boost = 0; k.chilli = 0; k.drift = 0; this.emit('stink', k); }
+        }
+        if (h.age > h.life) { h.dead = true; this.itemGroup.remove(h.m); }
+        continue;
+      }
       for (const k of this.karts) {
         if (k === h.owner && h.age < 0.8) continue;
         if ((k.pos.x - h.x) ** 2 + (k.pos.z - h.z) ** 2 < 1.6 * 1.6) {
@@ -296,6 +324,10 @@ export class Race {
         const l = k.driftLevel(); const c = l ? lv[l] : '#ffffff';
         for (const s of [-1, 1]) if (Math.random() < (l ? 0.9 : 0.35)) this.sparks.emit(k.pos.x - fx * 1.1 + rx * s * 0.9, 0.25, k.pos.z - fz * 1.1 + rz * s * 0.9, (Math.random() - 0.5) * 3 - fx * 2, 1 + Math.random() * 2.5, (Math.random() - 0.5) * 3 - fz * 2, c, l ? 0.32 : 0.18, 0.35, 12);
       }
+      if (k.chilli > 0) { // Chilli Super Boost: flames out of the back
+        for (let i = 0; i < 4; i++) { const c = Math.random(); this.sparks.emit(k.pos.x - fx * 1.9 + rx * (Math.random() - 0.5) * 1.2, 0.7 + k.pos.y + Math.random() * 0.8, k.pos.z - fz * 1.9 + rz * (Math.random() - 0.5) * 1.2, -fx * 9 + (Math.random() - 0.5) * 2, 1 + Math.random() * 2, -fz * 9 + (Math.random() - 0.5) * 2, c < 0.4 ? '#ff2a1a' : c < 0.8 ? '#ff7b00' : '#ffe14d', 0.9 + Math.random() * 0.5, 0.32, -2); }
+      }
+      if (k.stink > 0 && Math.random() < 0.4) this.dust.emit(k.pos.x, 2.4 + k.pos.y, k.pos.z, (Math.random() - 0.5), 1, (Math.random() - 0.5), '#9fd14a', 0.7, 1, -0.3);
       if (k.boost > 0 || k.turbo > 0) {
         for (const s of [-0.3, 0.3]) this.sparks.emit(k.pos.x - fx * 1.8 + rx * s, 0.8 + k.pos.y, k.pos.z - fz * 1.8 + rz * s, -fx * 6 + (Math.random() - 0.5), Math.random(), -fz * 6 + (Math.random() - 0.5), Math.random() < 0.5 ? '#ffb703' : '#ff5400', 0.55, 0.22, 0);
       }
@@ -327,6 +359,19 @@ function coconutMesh() {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.2, 12), new THREE.MeshStandardMaterial({ color: '#f5f0dc' })); top.position.y = 0.48;
   const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), new THREE.MeshStandardMaterial({ color: '#ff6fb5' })); straw.position.set(0.1, 0.75, 0); straw.rotation.z = 0.3;
   g.add(s, top, straw); g.traverse((o) => (o.castShadow = true)); return g;
+}
+let _stinkGeo = null;
+function stinkMesh() {
+  if (!_stinkGeo) {
+    const parts = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2, r = i === 0 ? 0 : 3.6 + (i % 3) * 0.8, g = new THREE.IcosahedronGeometry(i === 0 ? 3.4 : 2.4 + (i % 2) * 0.6, 2);
+      g.translate(Math.cos(a) * r, 2.2 + (i % 3) * 0.7, Math.sin(a) * r); parts.push(g);
+    }
+    _stinkGeo = concat(parts); _stinkGeo.userData.shared = true;
+  }
+  const m = new THREE.Mesh(_stinkGeo, new THREE.MeshStandardMaterial({ color: '#8fcf3a', emissive: '#3d6b0c', emissiveIntensity: 0.5, roughness: 1, transparent: true, opacity: 0, depthWrite: false }));
+  m.renderOrder = 3; return m;
 }
 function durianMesh() {
   const geo = new THREE.IcosahedronGeometry(0.6, 1); const p = geo.attributes.position;

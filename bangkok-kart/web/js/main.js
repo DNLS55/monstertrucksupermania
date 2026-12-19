@@ -431,6 +431,9 @@ function handleRaceEvents() {
       case 'box': if (k.human) sfx('box'); break;
       case 'gotItem': if (k.human) { sfx('gotItem'); hud.message(k, ITEM_NAMES[k.item], '#ffffff', 1.0); } break;
       case 'boost': if (k.human) { sfx('boost'); if (k.m.vehicle === 'elephant') sfx('trumpet'); if (k.m.vehicle === 'horse') sfx('neigh'); } break;
+      case 'chilli': if (k.human) { sfx('chilli'); hud.message(k, 'CHILLI SUPER BOOST!', '#ff5a1f'); } break;
+      case 'stink': if (k.human) { sfx('stink'); hud.message(k, 'Pee-yew! Durian!', '#9fd14a', 1.4); } break;
+      case 'splat': sfx('splat'); break;
       case 'turbo': if (k.human) { sfx('turbo'); hud.message(k, 'TURBO TUK-TUK!', '#ffd23f'); } break;
       case 'horn': sfx(k && k.m.vehicle === 'elephant' ? 'trumpet' : k && k.m.vehicle === 'horse' ? 'neigh' : 'horn'); break;
       case 'throw': if (k.human) sfx('throw'); break;
@@ -473,7 +476,7 @@ function frame(now) {
       const inputs = race.humans.map((h) => h.controller.race());
       while (race.acc >= 1 / 120 && steps < 12) { race.update(1 / 120, inputs); race.acc -= 1 / 120; steps++; inputs.forEach((i) => { i.driftPressed = false; i.item = false; }); }
       handleRaceEvents();
-      race.humans.forEach((h, i) => engine(i, h.speed, h.boost > 0 || h.turbo > 0, race.state !== 'done'));
+      race.humans.forEach((h, i) => engine(i, h.speed, h.boost > 0 || h.turbo > 0 || h.chilli > 0, race.state !== 'done'));
       if (race.state === 'done' && !screen) show('results');
     }
     const wc = worldCache;

@@ -7,6 +7,7 @@ const FONT = '"Baloo 2","Arial Rounded MT Bold","Helvetica Neue",Arial,sans-seri
 export function drawItemIcon(g, item, x, y, r) {
   g.save(); g.translate(x, y); g.lineJoin = 'round';
   if (item === 'chilli') {
+    g.fillStyle = '#ff7b00'; for (const [dx, h] of [[-0.55, 0.5], [-0.75, 0.3], [-0.35, 0.35]]) { g.beginPath(); g.moveTo(r * dx, r * 0.5); g.quadraticCurveTo(r * (dx - 0.25), r * (0.5 - h), r * (dx - 0.05), r * (0.15 - h)); g.quadraticCurveTo(r * (dx + 0.2), r * (0.45 - h), r * (dx + 0.2), r * 0.5); g.fill(); }
     g.rotate(-0.5); g.fillStyle = '#e5383b'; g.beginPath(); g.moveTo(-r * 0.15, -r * 0.6); g.quadraticCurveTo(r * 0.9, -r * 0.3, r * 0.2, r * 0.85); g.quadraticCurveTo(r * 0.15, r * 0.1, -r * 0.45, -r * 0.35); g.fill();
     g.fillStyle = '#2bb673'; g.fillRect(-r * 0.35, -r * 0.8, r * 0.3, r * 0.3); g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(r * 0.1, -r * 0.2, r * 0.08, r * 0.25, -0.5, 0, 7); g.fill();
   } else if (item === 'coconut') {
@@ -17,6 +18,8 @@ export function drawItemIcon(g, item, x, y, r) {
     g.fillStyle = '#9bb33c'; g.beginPath();
     for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, rr = i % 2 ? r * 0.62 : r * 0.82; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 1.1); }
     g.fill(); g.fillStyle = '#6b7f22'; g.fillRect(-r * 0.08, -r * 1.0, r * 0.16, r * 0.3);
+    g.strokeStyle = '#7fb800'; g.lineWidth = r * 0.1; g.lineCap = 'round';
+    for (const dx of [-0.5, 0.45]) { g.beginPath(); g.moveTo(r * dx, -r * 0.7); g.bezierCurveTo(r * (dx - 0.2), -r * 0.9, r * (dx + 0.2), -r * 1.0, r * dx, -r * 1.25); g.stroke(); }
   } else if (item === 'horn') {
     g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(-r * 0.7, -r * 0.15); g.lineTo(r * 0.2, -r * 0.6); g.lineTo(r * 0.2, r * 0.6); g.lineTo(-r * 0.7, r * 0.15); g.fill();
     g.fillStyle = '#e63946'; g.beginPath(); g.arc(-r * 0.75, 0, r * 0.22, 0, 7); g.fill();
@@ -63,6 +66,18 @@ export class HUD {
     if (k.boost > 0 || k.turbo > 0) {
       g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2 * s;
       for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, r0 = Math.max(w, h) * (0.38 + Math.random() * 0.1); g.beginPath(); g.moveTo(x + w / 2 + Math.cos(a) * r0, y + h / 2 + Math.sin(a) * r0); g.lineTo(x + w / 2 + Math.cos(a) * r0 * 1.6, y + h / 2 + Math.sin(a) * r0 * 1.6); g.stroke(); }
+    }
+    // Chilli Super Boost: a red-hot glow round the edges; Durian Stink Attack: a green haze with stink lines
+    if (k.chilli > 0 || k.stink > 0) {
+      const hot = k.chilli > 0, a = Math.min(1, (hot ? k.chilli : k.stink) / 0.6);
+      const vg = g.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * (hot ? 0.38 : 0.2), x + w / 2, y + h / 2, Math.max(w, h) * 0.72);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, hot ? `rgba(255,60,0,${0.5 * a})` : `rgba(120,190,40,${0.62 * a})`);
+      g.fillStyle = vg; g.fillRect(x, y, w, h);
+      if (!hot) {
+        g.strokeStyle = `rgba(110,160,30,${0.7 * a})`; g.lineWidth = 5 * s; g.lineCap = 'round';
+        for (let i = 0; i < 6; i++) { const cx = x + w * (0.15 + i * 0.14), cy = y + h * (0.25 + 0.5 * ((i * 37) % 5) / 5) - (race.t * 40 * s) % (40 * s);
+          g.beginPath(); for (let j = 0; j <= 10; j++) { const yy = cy - j * 7 * s; g[j ? 'lineTo' : 'moveTo'](cx + Math.sin(j * 0.9 + race.t * 5 + i) * 8 * s, yy); } g.stroke(); }
+      }
     }
     const pad = 18 * s;
     // item box

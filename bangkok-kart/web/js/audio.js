@@ -103,6 +103,16 @@ export function sfx(type, n) {
     case 'box': for (let i = 0; i < 6; i++) shine(tone(700 + i * 120, t + i * 0.05, 0.12, 'triangle', 0.1), 0.3); break;
     case 'gotItem': shine(tone(1046, t, 0.14, 'square', 0.1)); shine(tone(1568, t + 0.08, 0.3, 'square', 0.1)); break;
     case 'boost': noise(t, 0.7, 0.35, 400, 'lowpass', sfxGain, 4000); tone(180, t, 0.6, 'sawtooth', 0.1, sfxGain, 3.5); break;
+    case 'chilli': // a fiery whoosh with a rising roar
+      noise(t, 1.1, 0.45, 300, 'lowpass', sfxGain, 5000); tone(140, t, 0.9, 'sawtooth', 0.12, sfxGain, 4.5); tone(70, t, 0.9, 'square', 0.08, sfxGain, 3);
+      [880, 1109, 1319].forEach((f, i) => shine(tone(f, t + 0.05 + i * 0.06, 0.25, 'square', 0.06))); break;
+    case 'stink': // a wobbly, disgusted "bleurgh"
+      { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.8); l.frequency.value = 11; lg.gain.value = 30; l.connect(lg); lg.connect(o.frequency);
+        f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+        o.connect(f); f.connect(g); g.connect(sfxGain); o.start(t); o.stop(t + 0.95); l.start(t); l.stop(t + 0.95); }
+      break;
+    case 'splat': noise(t, 0.5, 0.35, 500, 'lowpass', sfxGain, 150); tone(90, t, 0.35, 'sine', 0.25, sfxGain, 0.5); noise(t + 0.05, 1.2, 0.12, 1200, 'bandpass', sfxGain, 400, 0.7); break;
     case 'turbo': for (let i = 0; i < 3; i++) shine(tone(520 * (1 + i * 0.25), t + i * 0.1, 0.12, 'square', 0.12)); noise(t, 1.2, 0.3, 300, 'lowpass', sfxGain, 3000); break;
     case 'horn': for (const k of [0, 0.4]) { tone(440, t + k, 0.35, 'sawtooth', 0.18); tone(554, t + k, 0.35, 'sawtooth', 0.13); } break;
     case 'trumpet': { // elephant
