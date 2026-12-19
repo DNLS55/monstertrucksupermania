@@ -248,7 +248,7 @@ export const MUSIC_PAD = 0.5;
 function loadFiles() {
   if (filesTried || !ctx) return; filesTried = true;
   const opus = (() => { try { return new Audio().canPlayType('audio/ogg; codecs=opus') !== ''; } catch { return false; } })();
-  const exts = opus ? ['ogg', 'm4a'] : ['m4a', 'ogg'];
+  const exts = opus ? ['ogg', 'm4a', 'mp4'] : ['m4a', 'mp4', 'ogg']; // .mp4 is the same AAC file where .m4a cannot be served
   const levels = fetch('music/music.json').then((r) => r.json()).catch(() => ({}));
   for (const name of Object.keys(SONGS)) {
     (async () => {
