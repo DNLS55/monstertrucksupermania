@@ -1,58 +1,97 @@
 // Web Audio, all synthesised (no sound files):
-// - synthwave music: drums with gated-reverb snare, rolling sidechained bass, detuned pads,
-//   an arpeggio through a tempo delay and a lead that plays Thai-flavoured pentatonic phrases
+// - synthwave with a hint of Thailand: drums with a gated-reverb snare, rolling sidechained bass,
+//   detuned pads, an arpeggio through a tempo delay, a synth lead, a ranat (Thai xylophone) playing
+//   pentatonic lines with its trademark tremolo, and soft ching cymbals on the off-beats
 // - an engine (or hooves, or feet) for each human player's ride
 // - sound effects
-let ctx, master, comp, musicGain, duck, sfxGain, engineGain, noiseBuf, reverb, verbSend, gate, gateSend, delay, delaySend;
+//
+// Smooth playback on TV chips: each song is rendered once, in the background, into a looping buffer
+// (an OfflineAudioContext), so the live audio thread only plays one buffer instead of thousands of
+// notes. Until the buffer is ready the song is scheduled live, then it hands over on a step boundary.
+// A watchdog resumes or rebuilds the audio if the TV suspends or stalls it.
+let ctx, master, comp, musicGain, sfxGain, engineGain, noiseBuf, verbSend, live;
 const engines = [];
+let engineKinds = [], engineN = 0;
 let musicOn = true, musicTimer = null;
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
-  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); } catch { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
   comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
   master = ctx.createGain(); master.gain.value = 0.8; master.connect(comp); comp.connect(ctx.destination);
   musicGain = ctx.createGain(); musicGain.gain.value = 0.34; musicGain.connect(master);
-  duck = ctx.createGain(); duck.connect(musicGain); // pads, bass and arp dip under the kick
   sfxGain = ctx.createGain(); sfxGain.gain.value = 0.6; sfxGain.connect(master);
   engineGain = ctx.createGain(); engineGain.gain.value = 1; engineGain.connect(master);
-  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  // hall reverb
-  reverb = ctx.createConvolver(); reverb.buffer = impulse(2.8, 2.6);
-  const verbOut = ctx.createGain(); verbOut.gain.value = 0.55; reverb.connect(verbOut); verbOut.connect(musicGain);
+  makeNoise(ctx.sampleRate);
+  // a small hall for the sound effects (the music has its own effects inside its bus)
+  const reverb = ctx.createConvolver(); reverb.buffer = impulse(1.6, 2.6);
+  const verbOut = ctx.createGain(); verbOut.gain.value = 0.4; reverb.connect(verbOut); verbOut.connect(master);
   verbSend = ctx.createGain(); verbSend.connect(reverb);
-  // gated reverb for the 80s snare: a short, dense room whose output is chopped off
-  const gverb = ctx.createConvolver(); gverb.buffer = impulse(0.9, 0.5);
-  gate = ctx.createGain(); gate.gain.value = 0; gverb.connect(gate); gate.connect(musicGain);
-  gateSend = ctx.createGain(); gateSend.connect(gverb);
-  // dotted-eighth delay for the arp and lead
-  delay = ctx.createDelay(2); const fb = ctx.createGain(); fb.gain.value = 0.38; const dl = ctx.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2600;
-  delay.connect(dl); dl.connect(fb); fb.connect(delay); const dOut = ctx.createGain(); dOut.gain.value = 0.42; dl.connect(dOut); dOut.connect(duck); dOut.connect(verbSend);
-  delaySend = ctx.createGain(); delaySend.connect(delay);
+  live = null;
+  startWatchdog();
 }
 
-function impulse(seconds, decay) {
-  const len = Math.floor(ctx.sampleRate * seconds), b = ctx.createBuffer(2, len, ctx.sampleRate);
+function makeNoise(sr) {
+  if (noiseBuf) return;
+  noiseBuf = new AudioBuffer({ numberOfChannels: 1, length: sr * 2, sampleRate: sr });
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+// AudioBuffers are not tied to a context, so the impulses are made once and shared
+const IMPULSES = {};
+function impulse(seconds, decay, sr = ctx.sampleRate) {
+  const key = seconds + ':' + decay + ':' + sr;
+  if (IMPULSES[key]) return IMPULSES[key];
+  const len = Math.floor(sr * seconds), b = new AudioBuffer({ numberOfChannels: 2, length: len, sampleRate: sr });
   for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
-  return b;
+  return (IMPULSES[key] = b);
 }
 
+// tone() and noise() play into any node of any context (live or offline)
 function tone(freq, t0, dur, type = 'square', vol = 0.2, dest = sfxGain, slide = 0) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
+  const ac = dest.context, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t0 + dur);
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
   o.connect(g); g.connect(dest); o.start(t0); o.stop(t0 + dur + 0.05);
   return g;
 }
 function noise(t0, dur, vol = 0.2, filt = 2000, type = 'bandpass', dest = sfxGain, sweep = 0, q = 1) {
-  const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-  const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(filt, t0); if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t0 + dur);
-  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  const ac = dest.context, s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(filt, t0); if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
   s.connect(f); f.connect(g); g.connect(dest); s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + 0.05);
   return g;
 }
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+
+// ---------------------------------------------------------------- watchdog
+// Android TV can suspend the audio when focus changes, and some chips stall the audio thread.
+let wdTimer = null, wdCT = -1, wdStalls = 0;
+function startWatchdog() {
+  if (wdTimer) return;
+  wdTimer = setInterval(() => {
+    if (!ctx || document.hidden) return;
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') { ctx.resume().catch(() => {}); return; }
+    if (ctx.state !== 'running') return;
+    const ct = ctx.currentTime;
+    wdStalls = ct - wdCT < 0.05 ? wdStalls + 1 : 0; wdCT = ct;
+    if (wdStalls >= 3) rebuildAudio(); // the clock has not moved for 3 s: start the audio afresh
+  }, 1000);
+  const wake = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  for (const ev of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(ev, wake, true);
+  window.addEventListener('focus', wake);
+}
+function rebuildAudio() {
+  const name = songName, on = musicOn;
+  stopMusic(true);
+  for (const e of engines) try { stopEngine(e); } catch { /* old context */ }
+  engines.length = 0;
+  try { ctx.close(); } catch { /* already closed */ }
+  ctx = null; wdStalls = 0; wdCT = -1;
+  initAudio();
+  setEngines(engineN, engineKinds);
+  if (on && name) music(true, name);
+}
 
 // ---------------------------------------------------------------- sound effects
 export function sfx(type, n) {
@@ -103,6 +142,7 @@ const VOICES = {
   cart: { steps: 'rattle', base: 26, k: 1.5, fl: 180, fk: 8, vol: 0.02, w1: 'triangle', w2: 'sine', det: 7 },
 };
 export function setEngines(n, kinds = []) {
+  engineN = n; engineKinds = kinds;
   if (!ctx) return;
   for (let i = 0; i < Math.max(n, engines.length); i++) {
     const kind = VOICES[kinds[i]] ? kinds[i] : 'kart';
@@ -151,7 +191,7 @@ export function engine(i, speed, boost, active) {
 const SONGS = {
   // "Neon Sukhumvit": A minor, i–VI–III–VII, driving
   race: {
-    bpm: 124,
+    bpm: 124, scale: [9, 0, 2, 4, 7], // A minor pentatonic, close to the Thai five-note modes
     chords: [[57, 60, 64, 69], [53, 57, 60, 65], [55, 60, 64, 67], [55, 59, 62, 67]],
     chords2: [[50, 53, 57, 62], [53, 57, 60, 65], [52, 55, 60, 64], [55, 59, 62, 67]],
     bass: [33, 29, 36, 31], bass2: [26, 29, 28, 31],
@@ -165,7 +205,7 @@ const SONGS = {
   },
   // "Chao Phraya Moon": F minor, slower and dreamy, for the menus
   menu: {
-    bpm: 96,
+    bpm: 96, scale: [5, 8, 10, 0, 3], // F minor pentatonic
     chords: [[53, 56, 60, 65], [49, 53, 56, 61], [51, 56, 60, 63], [51, 55, 58, 63]],
     chords2: [[53, 56, 60, 65], [49, 53, 56, 61], [48, 51, 56, 60], [51, 55, 58, 63]],
     bass: [29, 25, 32, 27], bass2: [29, 25, 32, 27],
@@ -178,125 +218,291 @@ const SONGS = {
     form: ['I', 'A', 'B', 'A', 'B', 'D'],
   },
 };
+// ranat running lines for the A sections: steps through the five-note scale, eight quavers a bar
+const RANAT = [[0, 1, 2, 3, 2, 1, 0, 1], [2, 1, 0, -1, 0, 1, 2, 4], [0, 0, 1, 2, 4, 2, 1, 0], [4, 3, 2, 1, 0, 1, 0, -1]];
+for (const S of Object.values(SONGS)) {
+  S.notes = []; for (let m = 55; m <= 100; m++) if (S.scale.includes(m % 12)) S.notes.push(m);
+  S.steps = S.form.length * 64; // four bars of sixteen steps per section
+}
 
-let song, songName = '', stepIdx = 0, nextT = 0;
+let song, songName = '', stepIdx = 0, nextT = 0, loop = null;
+// ready-made loops: { buf, start } – the song's loop runs from start to start + its length
+const rendered = {};
+let renderChain = Promise.resolve(), filesTried = false;
+const songLength = (S) => S.steps * 60 / S.bpm / 4;
+
+// The songs ship pre-rendered (tools/render-music.cjs) with half a second of the loop's end before
+// it and of its start after it, so the loop points sit inside real music: the loop stays seamless
+// even if a decoder adds a little delay. Opus where it plays, AAC otherwise (Safari, older Macs).
+export const MUSIC_PAD = 0.5;
+function loadFiles() {
+  if (filesTried || !ctx) return; filesTried = true;
+  const opus = (() => { try { return new Audio().canPlayType('audio/ogg; codecs=opus') !== ''; } catch { return false; } })();
+  const exts = opus ? ['ogg', 'm4a'] : ['m4a', 'ogg'];
+  const levels = fetch('music/music.json').then((r) => r.json()).catch(() => ({}));
+  for (const name of Object.keys(SONGS)) {
+    (async () => {
+      for (const ext of exts) {
+        try {
+          const r = await fetch(`music/${name}.${ext}`); if (!r.ok) continue;
+          const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+          if (buf.duration < songLength(SONGS[name]) + MUSIC_PAD) continue;
+          if (!rendered[name]) rendered[name] = { buf, start: MUSIC_PAD, gain: ((await levels)[name] || {}).gain || 1 };
+          if (songName === name && musicTimer) handOver();
+          return;
+        } catch { /* try the next format */ }
+      }
+      // no file could be played: render it here instead
+      ensureRendered(name).then((b) => { if (b && songName === name && musicTimer) handOver(); });
+    })();
+  }
+}
+
 export function music(on, which = 'menu') {
   musicOn = on;
   const name = typeof which === 'number' ? (which >= 136 ? 'race' : 'menu') : which;
   if (!ctx) return;
+  loadFiles();
   if (!on) { stopMusic(); return; }
-  if (musicTimer && name === songName) return; // keep playing the same song
+  if ((musicTimer || loop) && name === songName) return; // keep playing the same song
   stopMusic();
-  song = SONGS[name]; songName = name; stepIdx = 0; nextT = ctx.currentTime + 0.32;
-  duck.gain.cancelScheduledValues(0); duck.gain.value = 1;
-  musicTimer = setInterval(schedule, 25);
-}
-function stopMusic() {
-  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-  songName = '';
-  if (ctx) { const t = ctx.currentTime; musicGain.gain.cancelScheduledValues(t); musicGain.gain.setValueAtTime(musicGain.gain.value, t); musicGain.gain.linearRampToValueAtTime(0.0001, t + 0.15); musicGain.gain.linearRampToValueAtTime(0.34, t + 0.3); }
-}
-
-function schedule() {
-  if (!ctx || !song) return;
-  const sixteenth = 60 / song.bpm / 4;
-  delay.delayTime.value = sixteenth * 3;
-  while (nextT < ctx.currentTime + 0.18) {
-    const step = stepIdx % 16, bar = Math.floor(stepIdx / 16);
-    const sectionIdx = Math.floor(bar / 4) % song.form.length, sec = song.form[sectionIdx], barIn = bar % 4;
-    playStep(nextT, step, barIn, sec, sixteenth, barIn === 3 && step >= 12 && song.form[(sectionIdx + 1) % song.form.length] !== sec);
-    nextT += sixteenth; stepIdx++;
+  song = SONGS[name]; songName = name;
+  const t0 = ctx.currentTime + 0.3;
+  if (rendered[name]) startLoop(name, t0, 0);
+  else { // play it live until the ready-made loop is decoded
+    live = makeBus(ctx, musicGain, song); stepIdx = 0; nextT = t0;
+    musicTimer = setInterval(schedule, 25);
   }
 }
 
-function playStep(t, step, barIn, sec, s16, fill) {
-  const S = song, alt = sec === 'B2' || sec === 'D';
+function stopMusic(hard) {
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  songName = '';
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  if (loop) { const { src, g } = loop; loop = null; if (!hard) { g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.15); } try { src.stop(t + (hard ? 0 : 0.2)); } catch { /* stopped */ } }
+  if (live) { const old = live; live = null; if (!hard) { old.out.gain.setValueAtTime(1, t); old.out.gain.linearRampToValueAtTime(0, t + 0.15); } setTimeout(() => { try { old.out.disconnect(); } catch { /* gone */ } }, 400); }
+}
+
+function startLoop(name, when, offset) {
+  const { buf, start } = rendered[name], L = songLength(SONGS[name]), now = ctx.currentTime;
+  if (when < now) { offset += now - when; when = now; }
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buf; src.loop = true; src.loopStart = start; src.loopEnd = start + L; g.gain.value = rendered[name].gain || 1;
+  src.connect(g); g.connect(musicGain);
+  src.start(when, start + (offset % L));
+  loop = { src, g };
+}
+// the loop is ready: carry on from exactly where the live scheduler got to
+function handOver() {
+  if (!musicTimer || !live) return;
+  clearInterval(musicTimer); musicTimer = null;
+  startLoop(songName, nextT, stepIdx * (60 / song.bpm / 4));
+  const old = live; live = null; // the notes already scheduled live ring out, then the live bus goes
+  setTimeout(() => { try { old.out.disconnect(); } catch { /* gone */ } }, 5000);
+}
+
+function stepInfo(S, i) {
+  const step = i % 16, bar = Math.floor(i / 16);
+  const si = Math.floor(bar / 4) % S.form.length, sec = S.form[si], barIn = bar % 4;
+  return [step, barIn, sec, barIn === 3 && step >= 12 && S.form[(si + 1) % S.form.length] !== sec];
+}
+function schedule() {
+  if (!ctx || !song || !live) return;
+  const s16 = 60 / song.bpm / 4;
+  while (nextT < ctx.currentTime + 0.2) {
+    const [step, barIn, sec, fill] = stepInfo(song, stepIdx);
+    playStep(live, song, songName, nextT, step, barIn, sec, s16, fill);
+    nextT += s16; stepIdx++;
+  }
+}
+
+function ensureRendered(name) {
+  if (rendered[name]) return Promise.resolve(rendered[name]);
+  if (!window.OfflineAudioContext || !ctx) return Promise.resolve(null);
+  renderChain = renderChain.then(async () => rendered[name] || (rendered[name] = { buf: await renderLoop(name, ctx.sampleRate), start: 0 })).catch(() => null);
+  return renderChain;
+}
+/** Renders one pass of a song as a seamless loop (exactly one loop long). Also used by tools/render-music.cjs. */
+export async function renderLoop(name, sr) {
+  makeNoise(sr);
+  const S = SONGS[name], s16 = 60 / S.bpm / 4, L = songLength(S), tail = 4;
+  const oc = new OfflineAudioContext(2, Math.ceil((L + tail) * sr), sr);
+  const B = makeBus(oc, oc.destination, S);
+  // Feed the notes in one bar at a time, two bars ahead of the renderer: notes that are set up but
+  // not yet playing still cost time on every block, so setting up the whole song at once is slow.
+  let next = 0;
+  const upTo = (end) => { for (; next < Math.min(end, S.steps); next++) { const [step, barIn, sec, fill] = stepInfo(S, next); playStep(B, S, name, next * s16, step, barIn, sec, s16, fill); } };
+  upTo(32);
+  const bars = S.steps / 16;
+  for (let bar = 1; bar < bars - 1; bar++) oc.suspend(bar * 16 * s16).then(() => { upTo((bar + 2) * 16); oc.resume(); });
+  const buf = await oc.startRendering();
+  // fold the reverb and delay tails that run past the end back onto the start: a seamless loop
+  const n = Math.round(L * sr), out = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: sr });
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch), o = out.getChannelData(ch);
+    o.set(d.subarray(0, n)); for (let i = n; i < d.length; i++) o[i - n] += d[i];
+  }
+  return out;
+}
+export const SONG_NAMES = Object.keys(SONGS);
+
+// the effects one rendering of a song goes through (on the live context, or an offline one)
+function makeBus(ac, dest, S) {
+  const B = { ac };
+  B.out = ac.createGain(); B.out.connect(dest);
+  B.duck = ac.createGain(); B.duck.connect(B.out); // pads, bass and arp dip under the kick
+  // hall reverb
+  const reverb = ac.createConvolver(); reverb.buffer = impulse(2.8, 2.6, ac.sampleRate);
+  const vo = ac.createGain(); vo.gain.value = 0.55; reverb.connect(vo); vo.connect(B.out);
+  B.verb = ac.createGain(); B.verb.connect(reverb);
+  // gated reverb for the 80s snare: a short, dense room whose output is chopped off
+  const gverb = ac.createConvolver(); gverb.buffer = impulse(0.9, 0.5, ac.sampleRate);
+  B.gate = ac.createGain(); B.gate.gain.value = 0; gverb.connect(B.gate); B.gate.connect(B.out);
+  B.gateSend = ac.createGain(); B.gateSend.connect(gverb);
+  // dotted-eighth delay for the arp, lead and ranat
+  const delay = ac.createDelay(2); delay.delayTime.value = 60 / S.bpm / 4 * 3;
+  const fb = ac.createGain(); fb.gain.value = 0.38; const dl = ac.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2600;
+  delay.connect(dl); dl.connect(fb); fb.connect(delay); const dOut = ac.createGain(); dOut.gain.value = 0.42; dl.connect(dOut); dOut.connect(B.duck); dOut.connect(B.verb);
+  B.delaySend = ac.createGain(); B.delaySend.connect(delay);
+  return B;
+}
+
+function playStep(B, S, name, t, step, barIn, sec, s16, fill) {
+  const alt = sec === 'B2' || sec === 'D';
   const chord = (alt ? S.chords2 : S.chords)[barIn], root = (alt ? S.bass2 : S.bass)[barIn];
-  const drums = sec !== 'I' && sec !== 'D', full = sec === 'B' || sec === 'B2', race = songName === 'race';
+  const drums = sec !== 'I' && sec !== 'D', full = sec === 'B' || sec === 'B2', race = name === 'race';
   // pads: one swell per bar
-  if (step === 0) for (const n of chord) pad(mtof(n), t, s16 * 16, sec === 'I' || sec === 'D' ? 0.05 : 0.04);
+  if (step === 0) for (const n of chord) pad(B, mtof(n), t, s16 * 16, sec === 'I' || sec === 'D' ? 0.05 : 0.04);
   // arpeggio: chord tones over two octaves, sixteenths (eighths in the intro)
   if (sec !== 'I' || step % 2 === 0) {
     const pat = [0, 1, 2, 3, 4, 3, 2, 1], tones = [...chord.map((n) => n + 12), chord[1] + 24];
-    pluck(mtof(tones[pat[step % 8]]), t, s16 * 1.6, race ? 0.05 : 0.04);
+    pluck(B, mtof(tones[pat[step % 8]]), t, s16 * 1.6, (race ? 0.05 : 0.04) * (sec === 'A' ? 0.7 : 1));
   }
   // bass: rolling sixteenths with an octave jump (synthwave) or eighths for the menu
   if (sec !== 'I' && (race || step % 2 === 0)) {
     const oct = race && step % 4 === 2 ? 12 : 0;
-    bassNote(mtof(root + 12 + oct), t, s16 * (race ? 0.9 : 1.8), race ? 0.16 : 0.13);
+    bassNote(B, mtof(root + 12 + oct), t, s16 * (race ? 0.9 : 1.8), race ? 0.16 : 0.13);
   }
   if (drums && !fill) {
-    if (step % 4 === 0 && (race || step % 8 === 0)) kick(t);
-    if (step === 4 || step === 12) snare(t, race ? 0.5 : 0.35);
-    if (race ? true : step % 2 === 0) hat(t, step % 4 === 2 ? 0.11 : 0.05, step % 4 === 2 && full);
-  } else if (sec === 'D' && step % 2 === 0) hat(t, 0.04, false);
+    if (step % 4 === 0 && (race || step % 8 === 0)) kick(B, t);
+    if (step === 4 || step === 12) snare(B, t, race ? 0.5 : 0.35);
+    if (race ? true : step % 2 === 0) hat(B, t, step % 4 === 2 ? 0.09 : 0.045, step % 4 === 2 && full);
+  } else if (sec === 'D' && step % 2 === 0) hat(B, t, 0.035, false);
   if (fill) { // tom fill into the next section
-    tom(t, [196, 165, 131, 98][step - 12]); if (step === 15) snare(t, 0.5);
-    if (step === 12) kick(t);
+    tom(B, t, [196, 165, 131, 98][step - 12]); if (step === 15) snare(B, t, 0.5);
+    if (step === 12) kick(B, t);
   }
-  if (full && sec !== 'I') {
-    const phrase = S.lead[barIn].find((p) => p[0] === step);
-    if (phrase) leadNote(phrase[1], t, phrase[2] * s16, sec === 'B2' ? 12 : 0, barIn);
+  // ching and chap, the little Thai hand cymbals, softly on the off-beats
+  if (sec !== 'I') {
+    if (step === 6 || step === 14) ching(B, t, race ? 0.06 : 0.05, true);
+    else if ((step === 2 || step === 10) && drums) ching(B, t, 0.035, false);
   }
-  if (step === 0 && barIn === 0 && sec !== 'I') crash(t, 0.12);
+  // the ranat: a running pentatonic line in the A sections...
+  if (sec === 'A' && step % 2 === 0) {
+    const base = nearest(S.notes, chord[0] + 24), k = base + RANAT[barIn][step / 2];
+    const m = S.notes[Math.max(0, Math.min(S.notes.length - 1, k))];
+    ranat(B, m, t, step === 14 && barIn === 3 ? s16 * 2 : s16, race ? 0.11 : 0.1);
+  }
+  const phrase = S.lead[barIn].find((p) => p[0] === step);
+  if (phrase) {
+    // ...the synth lead in the choruses, doubled an octave up by the ranat...
+    if (full) { leadNote(B, phrase[1], t, phrase[2] * s16, sec === 'B2' ? 12 : 0, barIn); ranat(B, phrase[1] + 12, t, phrase[2] * s16, 0.045); }
+    // ...and the ranat alone, rolling its long notes, in the breakdowns
+    else if (sec === 'D') ranat(B, phrase[1], t, phrase[2] * s16, 0.1);
+  }
+  if (step === 0 && barIn === 0 && sec !== 'I') crash(B, t, 0.12);
 }
+function nearest(list, m) { let b = 0; for (let i = 1; i < list.length; i++) if (Math.abs(list[i] - m) < Math.abs(list[b] - m)) b = i; return b; }
 
-function kick(t) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
+function kick(B, t) {
+  const ac = B.ac, o = ac.createOscillator(), g = ac.createGain();
   o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
   g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-  o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 0.45);
-  noise(t, 0.012, 0.25, 3000, 'highpass', musicGain);
-  duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(0.28, t); duck.gain.setTargetAtTime(1, t + 0.03, 0.09); // sidechain pump
+  o.connect(g); g.connect(B.out); o.start(t); o.stop(t + 0.45);
+  noise(t, 0.012, 0.25, 3000, 'highpass', B.out);
+  B.duck.gain.cancelScheduledValues(t); B.duck.gain.setValueAtTime(0.28, t); B.duck.gain.setTargetAtTime(1, t + 0.03, 0.09); // sidechain pump
 }
-function snare(t, vol) {
-  noise(t, 0.2, vol, 1900, 'bandpass', musicGain, 900, 0.8);
-  tone(190, t, 0.12, 'triangle', vol * 0.5, musicGain, 0.7);
-  const send = noise(t, 0.18, vol * 1.6, 2500, 'bandpass', gateSend, 1200, 0.6); void send;
-  gate.gain.cancelScheduledValues(t); gate.gain.setValueAtTime(1.1, t); gate.gain.setValueAtTime(1.1, t + 0.24); gate.gain.linearRampToValueAtTime(0, t + 0.27); // the 80s gate
+function snare(B, t, vol) {
+  noise(t, 0.2, vol, 1900, 'bandpass', B.out, 900, 0.8);
+  tone(190, t, 0.12, 'triangle', vol * 0.5, B.out, 0.7);
+  noise(t, 0.18, vol * 1.6, 2500, 'bandpass', B.gateSend, 1200, 0.6);
+  B.gate.gain.cancelScheduledValues(t); B.gate.gain.setValueAtTime(1.1, t); B.gate.gain.setValueAtTime(1.1, t + 0.24); B.gate.gain.linearRampToValueAtTime(0, t + 0.27); // the 80s gate
 }
-function hat(t, vol, open) { noise(t, open ? 0.16 : 0.035, vol, 9000, 'highpass', musicGain); }
-function crash(t, vol) { const g = noise(t, 1.6, vol, 6000, 'highpass', musicGain); const s = ctx.createGain(); s.gain.value = 0.5; g.connect(s); s.connect(verbSend); }
-function tom(t, f) {
-  const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.25);
-  g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.connect(g); g.connect(musicGain); g.connect(gateSend); o.start(t); o.stop(t + 0.4);
-  gate.gain.cancelScheduledValues(t); gate.gain.setValueAtTime(0.9, t); gate.gain.setValueAtTime(0.9, t + 0.15); gate.gain.linearRampToValueAtTime(0, t + 0.17);
+function hat(B, t, vol, open) { noise(t, open ? 0.16 : 0.035, vol, 9000, 'highpass', B.out); }
+function crash(B, t, vol) { const g = noise(t, 1.6, vol, 6000, 'highpass', B.out); const s = B.ac.createGain(); s.gain.value = 0.5; g.connect(s); s.connect(B.verb); }
+function tom(B, t, f) {
+  const ac = B.ac, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.25);
+  g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.connect(g); g.connect(B.out); g.connect(B.gateSend); o.start(t); o.stop(t + 0.4);
+  B.gate.gain.cancelScheduledValues(t); B.gate.gain.setValueAtTime(0.9, t); B.gate.gain.setValueAtTime(0.9, t + 0.15); B.gate.gain.linearRampToValueAtTime(0, t + 0.17);
 }
-function pad(freq, t, dur, vol) {
-  const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.Q.value = 2;
+function pad(B, freq, t, dur, vol) {
+  const ac = B.ac, f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 2;
   f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1700, t + dur * 0.5); f.frequency.linearRampToValueAtTime(700, t + dur);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.25); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.linearRampToValueAtTime(0, t + dur + 0.25);
-  for (const d of [-9, 9]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 0.3); }
-  f.connect(g); g.connect(duck); const s = ctx.createGain(); s.gain.value = 0.6; g.connect(s); s.connect(verbSend);
+  for (const d of [-9, 9]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 0.3); }
+  f.connect(g); g.connect(B.duck); const s = ac.createGain(); s.gain.value = 0.6; g.connect(s); s.connect(B.verb);
 }
-function pluck(freq, t, dur, vol) {
-  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = freq;
+function pluck(B, freq, t, dur, vol) {
+  const ac = B.ac, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'square'; o.frequency.value = freq;
   f.type = 'lowpass'; f.Q.value = 4; f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(500, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(f); f.connect(g); g.connect(duck); g.connect(delaySend); o.start(t); o.stop(t + dur + 0.05);
+  o.connect(f); f.connect(g); g.connect(B.duck); g.connect(B.delaySend); o.start(t); o.stop(t + dur + 0.05);
 }
-function bassNote(freq, t, dur, vol) {
-  const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.Q.value = 6;
+function bassNote(B, freq, t, dur, vol) {
+  const ac = B.ac, f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 6;
   f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.02);
-  for (const [type, d] of [['sawtooth', -6], ['sawtooth', 6]]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
-  const sub = ctx.createOscillator(); sub.type = 'sine'; sub.frequency.value = freq / 2; const sg = ctx.createGain(); sg.gain.value = 0.8; sub.connect(sg); sg.connect(g); sub.start(t); sub.stop(t + dur + 0.05);
-  f.connect(g); g.connect(duck);
+  for (const d of [-6, 6]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+  const sub = ac.createOscillator(); sub.type = 'sine'; sub.frequency.value = freq / 2; const sg = ac.createGain(); sg.gain.value = 0.8; sub.connect(sg); sg.connect(g); sub.start(t); sub.stop(t + dur + 0.05);
+  f.connect(g); g.connect(B.duck);
 }
-function leadNote(midi, t, dur, up, barIn) {
-  const freq = mtof(midi + up);
-  const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 3200; f.Q.value = 1;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.075, t + 0.02); g.gain.setValueAtTime(0.075, t + dur * 0.8); g.gain.linearRampToValueAtTime(0, t + dur + 0.08);
-  const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5.5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(14, t + dur); vib.connect(vg);
+function leadNote(B, midi, t, dur, up, barIn) {
+  const ac = B.ac, freq = mtof(midi + up);
+  const f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 3200; f.Q.value = 1;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.setValueAtTime(0.07, t + dur * 0.8); g.gain.linearRampToValueAtTime(0, t + dur + 0.08);
+  const vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 5.5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(14, t + dur); vib.connect(vg);
   for (const [type, d] of [['sawtooth', -7], ['square', 7]]) {
-    const o = ctx.createOscillator(); o.type = type; o.detune.value = d;
+    const o = ac.createOscillator(); o.type = type; o.detune.value = d;
     // Thai-style ornament: scoop up into some notes from a step below
     if ((barIn + midi) % 3 === 0) { o.frequency.setValueAtTime(freq * 0.89, t); o.frequency.exponentialRampToValueAtTime(freq, t + 0.07); } else o.frequency.value = freq;
     vg.connect(o.detune); o.connect(f); o.start(t); o.stop(t + dur + 0.1);
   }
   vib.start(t); vib.stop(t + dur + 0.1);
-  f.connect(g); g.connect(musicGain); g.connect(delaySend); const s = ctx.createGain(); s.gain.value = 0.5; g.connect(s); s.connect(verbSend);
+  f.connect(g); g.connect(B.out); g.connect(B.delaySend); const s = ac.createGain(); s.gain.value = 0.5; g.connect(s); s.connect(B.verb);
+}
+// ranat ek: a Thai xylophone of hardwood bars struck with hard mallets – a bright, woody knock with
+// an inharmonic overtone; long notes are rolled (fast repeated strokes), as ranat players do
+function ranat(B, midi, t, dur, vol) {
+  const ac = B.ac, f = mtof(midi), g = ac.createGain();
+  g.connect(B.out);
+  const sv = ac.createGain(); sv.gain.value = 0.35; g.connect(sv); sv.connect(B.verb);
+  const sd = ac.createGain(); sd.gain.value = 0.22; g.connect(sd); sd.connect(B.delaySend);
+  const roll = dur >= 0.3, hits = roll ? Math.max(2, Math.floor(dur / 0.07)) : 1;
+  for (let h = 0; h < hits; h++) {
+    const th = t + h * 0.07, v = vol * (h === 0 ? 1 : 0.5 + 0.15 * Math.sin(h * 1.7)) * (roll && h === hits - 1 ? 0.8 : 1);
+    for (const [r, a, d] of [[1, 1, 0.42], [3.93, 0.3, 0.1], [9.1, 0.09, 0.04]]) {
+      const dd = roll && h < hits - 1 ? Math.min(d, 0.12) : d;
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.value = f * r;
+      og.gain.setValueAtTime(0, th); og.gain.linearRampToValueAtTime(v * a, th + 0.002); og.gain.exponentialRampToValueAtTime(0.0005, th + dd);
+      o.connect(og); og.connect(g); o.start(th); o.stop(th + dd + 0.02);
+    }
+  }
+  noise(t, 0.018, vol * 0.45, 2600, 'bandpass', g, 0, 1.4); // the mallet's knock
+}
+// ching (open, ringing) and chap (pressed together, short): a pair of small, thick brass cymbals
+function ching(B, t, vol, open) {
+  const ac = B.ac, g = ac.createGain(); g.connect(B.out);
+  const s = ac.createGain(); s.gain.value = 0.45; g.connect(s); s.connect(B.verb);
+  const len = open ? 0.95 : 0.07;
+  for (const [r, a] of [[1, 1], [1.47, 0.7], [2.09, 0.5], [2.76, 0.35], [3.41, 0.22]]) {
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.value = 2380 * r;
+    const end = t + len / (0.7 + r * 0.2);
+    og.gain.setValueAtTime(vol * a * 0.3, t); og.gain.exponentialRampToValueAtTime(0.0003, end);
+    o.connect(og); og.connect(g); o.start(t); o.stop(end + 0.02);
+  }
+  noise(t, open ? 0.05 : 0.025, vol * 0.7, 7500, 'highpass', g);
 }
 
-/** For tests: the context and the final node. */
-export function audioDebug() { return { ctx, out: comp }; }
+/** For tests: the context, the final node and which songs are pre-rendered. */
+export function audioDebug() { return { ctx, out: comp, rendered: Object.keys(rendered), looping: !!loop, live: !!musicTimer }; }

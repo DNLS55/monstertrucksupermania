@@ -6,7 +6,7 @@ const tmpProj = {};
 
 import { buildVehicleModel, vehicleById } from './vehicles.js';
 
-export function buildKartModel(color, face, vehicle = 'kart') { return buildVehicleModel(vehicle, color, face); }
+export function buildKartModel(char, vehicle = 'kart') { return buildVehicleModel(vehicle, char.color, char); }
 
 export const DRIFT_LEVELS = [0.9, 1.9, 3.0]; // seconds of drifting for blue / orange / pink sparks
 
@@ -16,7 +16,7 @@ export class Kart {
     this.pos = new THREE.Vector3(); this.heading = 0; this.vx = 0; this.vz = 0; this.vy = 0;
     this.speed = 0; this.steerVis = 0;
     this.drift = 0; this.driftTime = 0; this.hopT = 0;
-    this.boost = 0; this.spin = 0; this.squash = 0; this.turbo = 0; this.shield = 0;
+    this.boost = 0; this.spin = 0; this.squash = 0; this.turbo = 0; this.shield = 0; this.stink = 0; this.ph = Math.random() * 6;
     this.item = null; this.roulette = 0;
     this.lap = 0; this.progress = 0; this.s = 0; this.i = -1; this.lat = 0; this.halfDone = false;
     this.finished = false; this.finishTime = 0; this.place = 1;
@@ -144,5 +144,15 @@ export class Kart {
     }
     m.blob.rotation.y = this.heading;
     m.blob.material.opacity = 0.55 / (1 + this.pos.y);
+    if (m.neck) { // the bobble-head driver: looks into corners, wobbles when hit or stunk, leans back on boosts, cheers at the finish
+      const k = 1 - Math.exp(-dt * 10);
+      let yawT = -this.steerVis * 0.45 + (this.drift ? -this.drift * 0.25 : 0), pitchT = 0, rollT = 0, lift = 0;
+      if (this.spin > 0 || this.stink > 0) { const w = t * 11; yawT += Math.sin(w) * 0.5; rollT = Math.cos(w * 0.8) * 0.3; }
+      if (this.boost > 0 || this.turbo > 0) pitchT = -0.28;
+      if (this.finished && t - this.finishTime < 6) { const w = (t - this.finishTime) * 9; yawT = Math.sin(w * 0.5) * 0.6; lift = Math.abs(Math.sin(w)) * 0.12; pitchT = -0.15; }
+      const n = m.neck.rotation;
+      n.y += (yawT - n.y) * k; n.x += (pitchT - n.x) * k; n.z += (rollT - n.z) * k;
+      m.neck.position.y = lift + (this.speed > 2 ? Math.sin(t * 17 + this.ph) * 0.02 : 0);
+    }
   }
 }

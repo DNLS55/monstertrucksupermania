@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as T from './tex.js';
 import { skyLook, SKY_VERT, SKY_FRAG } from './sky.js';
+import { bake } from './bake.js';
 
 const PASTEL = ['#f6d6a8', '#f2b5a0', '#b8e0d2', '#f7e3af', '#d6e2f0', '#f4c2c2', '#ececec', '#c9e4ca', '#ffd6a5', '#e2ece9', '#fde2e4', '#cddafd'];
 const CONDO = ['#f1ede4', '#e9eef2', '#f3e9dc', '#dfe7ec', '#f5f0e6'];
@@ -94,11 +95,12 @@ export function buildWorld(course, track, opts) {
   const envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms(), vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(skyGeo, envMat));
   const envGround = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9b9383' })); envGround.position.y = -40; envScene.add(envGround);
-  let envTex = null;
+  // one generator for the life of the world: making a new one compiles its shaders again, which
+  // caused a visible stutter every few minutes as the Bangkok sky changed
+  let envRT = null; const pmrem = new THREE.PMREMGenerator(opts.renderer);
   const rebuildEnv = () => {
-    const pm = new THREE.PMREMGenerator(opts.renderer);
-    const nt = pm.fromScene(envScene, 0.02).texture; pm.dispose();
-    if (envTex) envTex.dispose(); envTex = nt; scene.environment = nt;
+    const old = envRT; envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture;
+    if (old) old.dispose();
   };
 
   // clouds
@@ -267,8 +269,12 @@ export function buildWorld(course, track, opts) {
   const glowMats = [];
   scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.emissiveIntensity > 0 && !windowMats.includes(m)) glowMats.push([m, m.emissiveIntensity]); });
 
+  // merge the static scenery into one mesh per material (same picture, far fewer draw calls)
+  bake(scene, [sky]);
+
   const world = {
     scene, sun, anim, startS, finishS, night: 0, exposure: 1.05, look: null,
+    dispose() { pmrem.dispose(); if (envRT) envRT.dispose(); envScene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); },
     setTime(hour, doy) {
       const L = skyLook(hour, doy);
       const prev = world.look; world.look = L; world.night = L.night; world.exposure = L.exp;
@@ -555,7 +561,7 @@ function addSkytrain(scene, course, track, anim, shadowsOn) {
   const cars = [];
   const carGeo = merge([tint(new THREE.BoxGeometry(3.1, 3.2, 20).translate(0, 1.6, 0).toNonIndexed(), '#f4f4f2'), tint(new THREE.BoxGeometry(3.15, 0.5, 20.05).translate(0, 1.0, 0).toNonIndexed(), '#2bb673'), tint(new THREE.BoxGeometry(3.15, 0.9, 19).translate(0, 2.3, 0).toNonIndexed(), '#2b3a55')]);
   const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.3 });
-  for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(carGeo, carMat); c.castShadow = shadowsOn; scene.add(c); cars.push(c); }
+  for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(carGeo, carMat); c.castShadow = shadowsOn; c.userData.dynamic = true; scene.add(c); cars.push(c); }
   const pt = (s) => { s = Math.max(0, Math.min(L, s)); let acc = 0; for (let i = 0; i < line.length - 1; i++) { const d = line[i].distanceTo(line[i + 1]); if (acc + d >= s) { const t = (s - acc) / d; return [line[i].x + (line[i + 1].x - line[i].x) * t, line[i].y + (line[i + 1].y - line[i].y) * t, Math.atan2(line[i + 1].x - line[i].x, line[i + 1].y - line[i].y)]; } acc += d; } const e = line[line.length - 1]; return [e.x, e.y, 0]; };
   anim.push((t) => {
     const cyc = (t * 16) % (2 * (L + 200)); const dir = cyc < L + 200 ? 1 : -1; const s0 = dir > 0 ? cyc - 100 : 2 * (L + 200) - cyc - 100;
@@ -586,13 +592,13 @@ function addLandmarks(scene, course, track, anim, R) {
       for (let i = 0; i < 7; i++) {
         const boat = swanBoat(['#ffffff', '#ffd23f', '#ff8fab', '#4cc9f0'][i % 4]);
         const r0 = 15 + R() * 40, a0 = R() * 6, sp = 0.03 + R() * 0.03;
-        scene.add(boat);
+        boat.userData.dynamic = true; scene.add(boat);
         anim.push((t) => { const a = a0 + t * sp; const x = cx + Math.cos(a) * r0, z = cz + Math.sin(a) * r0 * 0.7; boat.position.set(x, 0.1 + Math.sin(t * 2 + a0) * 0.05, z); boat.rotation.y = -a; });
       }
     }
     for (let i = 0; i < 10; i++) {
       const liz = lizard(); const s = R() * track.length, side = R() < 0.5 ? -1 : 1, off = course.half + 7 + R() * 14;
-      scene.add(liz);
+      liz.userData.dynamic = true; scene.add(liz);
       anim.push((t) => { const ss = s + Math.sin(t * 0.08 + i) * 6; track.at(ss, side * off, p); liz.position.set(p.x, 0, p.z); liz.rotation.y = Math.atan2(p.tx, p.tz) + (Math.cos(t * 0.08 + i) > 0 ? 0 : Math.PI); });
     }
   }

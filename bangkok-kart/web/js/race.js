@@ -23,8 +23,8 @@ export class Race {
     const chars = [...humans.map((h) => h.char), ...others].slice(0, 8);
     this.karts = chars.map((ch, k) => {
       const veh = k < humans.length ? (humans[k].vehicle || ch.vehicle) : ch.vehicle;
-      const kart = new Kart(ch, buildKartModel(ch.color, ch.face, veh), { maxSpeed });
-      kart.m.beam.material.opacity = (world.night || 0) * 0.45;
+      const kart = new Kart(ch, buildKartModel(ch, veh), { maxSpeed });
+      kart.m.beam.material.opacity = (world.night || 0) * 0.45; kart.m.beam.visible = (world.night || 0) > 0.02;
       this.scene.add(kart.m.root);
       if (k < humans.length) { kart.human = true; kart.player = k; kart.controller = humans[k].controller; kart.assist = settings.kidMode || humans[k].controller.kind === 'remote'; }
       else {
@@ -62,13 +62,23 @@ export class Race {
     const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.88, emissive: '#ffffff', emissiveIntensity: 0.18 });
     for (let r = 0; r < rows; r++) {
       const s = span[0] + (span[1] - span[0]) * (r + 0.55) / (rows + 0.2);
-      for (let k = -2; k <= 2; k++) {
-        const p = tr.at(s, k * tr.half * 0.32);
-        const m = new THREE.Mesh(geo, mat); m.position.set(p.x, 1.2, p.z); m.castShadow = true;
-        const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), new THREE.MeshBasicMaterial({ color: '#fff7c2' })); m.add(core);
-        this.scene.add(m); this.boxes.push({ m, x: p.x, z: p.z, off: 0 });
-      }
+      for (let k = -2; k <= 2; k++) { const p = tr.at(s, k * tr.half * 0.32); this.boxes.push({ x: p.x, z: p.z, off: 0, rx: 0, ry: Math.random() * 6, y: 1.2 }); }
     }
+    // one instanced mesh for all the boxes and one for their glowing cores: two draw calls in all
+    this.boxMesh = new THREE.InstancedMesh(geo, mat, this.boxes.length); this.boxMesh.castShadow = true;
+    this.coreMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32, 1), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), this.boxes.length);
+    for (const m of [this.boxMesh, this.coreMesh]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); }
+    this.syncBoxes();
+  }
+
+  syncBoxes() {
+    const m4 = _m4, q = _q, e = _e, v = _v;
+    this.boxes.forEach((b, i) => {
+      const sc = b.off > 0 ? 0 : 1;
+      m4.compose(v.set(b.x, b.y, b.z), q.setFromEuler(e.set(b.rx, b.ry, 0)), _s.set(sc, sc, sc));
+      this.boxMesh.setMatrixAt(i, m4); this.coreMesh.setMatrixAt(i, m4);
+    });
+    this.boxMesh.instanceMatrix.needsUpdate = true; this.coreMesh.instanceMatrix.needsUpdate = true;
   }
 
   emit(type, kart, extra) { this.events.push({ type, kart, ...extra }); }
@@ -235,17 +245,18 @@ export class Race {
   updateItems(dt) {
     const tr = this.track;
     for (const b of this.boxes) {
-      if (b.off > 0) { b.off -= dt; b.m.visible = b.off <= 0; continue; }
-      b.m.rotation.y += dt * 1.6; b.m.rotation.x = Math.sin(this.t * 1.3 + b.x) * 0.4; b.m.position.y = 1.2 + Math.sin(this.t * 2.2 + b.z) * 0.18;
+      if (b.off > 0) { b.off -= dt; continue; }
+      b.ry += dt * 1.6; b.rx = Math.sin(this.t * 1.3 + b.x) * 0.4; b.y = 1.2 + Math.sin(this.t * 2.2 + b.z) * 0.18;
       for (const k of this.karts) {
         if ((k.pos.x - b.x) ** 2 + (k.pos.z - b.z) ** 2 < 2.2 * 2.2) {
-          b.off = 2.5; b.m.visible = false;
-          for (let i = 0; i < 16; i++) this.sparks.emit(b.x, 1.2, b.z, (Math.random() - 0.5) * 10, Math.random() * 6, (Math.random() - 0.5) * 10, new THREE.Color().setHSL(Math.random(), 0.9, 0.6), 0.45, 0.6, 6);
+          b.off = 2.5;
+          for (let i = 0; i < 16; i++) this.sparks.emit(b.x, 1.2, b.z, (Math.random() - 0.5) * 10, Math.random() * 6, (Math.random() - 0.5) * 10, _c.setHSL(Math.random(), 0.9, 0.6), 0.45, 0.6, 6);
           if (!k.item && k.roulette <= 0) { k.item = this.rollItem(k); k.roulette = k.human ? 1.3 : 0.5; this.emit('box', k); }
           break;
         }
       }
     }
+    this.syncBoxes();
     for (const p of this.projectiles) {
       p.age += dt; p.s += p.speed * dt;
       // home toward the nearest kart ahead
@@ -297,9 +308,17 @@ export class Race {
 
   results() { return [...this.karts].sort((a, b) => a.place - b.place); }
 
-  dispose() { this.scene.remove(this.itemGroup); for (const k of this.karts) this.scene.remove(k.m.root); for (const b of this.boxes) this.scene.remove(b.m); }
+  dispose() {
+    this.scene.remove(this.itemGroup); for (const k of this.karts) this.scene.remove(k.m.root); this.scene.remove(this.boxMesh, this.coreMesh);
+    // free the GPU copies of everything this race made (karts, drivers, items); shared materials are re-uploaded when next used
+    const free = (o) => o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) for (const m of [].concat(x.material)) { for (const k in m) if (m[k] && m[k].isTexture && m[k].isCanvasTexture) m[k].dispose(); m.dispose(); } });
+    for (const k of this.karts) free(k.m.root);
+    free(this.itemGroup); free(this.boxMesh); free(this.coreMesh);
+    this.sparks.dispose?.(); this.dust.dispose?.();
+  }
 }
 
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 function dist2(a, b) { return (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2; }
 
 function coconutMesh() {

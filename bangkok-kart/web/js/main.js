@@ -67,7 +67,8 @@ function applyTime(world, force) {
 let worldCache = null; // {id, quality, world, track}
 async function getWorld(id) {
   if (worldCache && worldCache.id === id && worldCache.quality === quality()) { applyTime(worldCache.world, true); return worldCache; }
-  if (worldCache) disposeScene(worldCache.world.scene);
+  // drop the old world first so the frame loop cannot draw (and re-upload) it while the new one is built
+  if (worldCache) { const old = worldCache; worldCache = null; disposeScene(old.world.scene); old.world.dispose(); }
   const course = courseData[id];
   loading.querySelector('.name').textContent = course.name; loading.querySelector('.th').textContent = course.th; loading.classList.add('on');
   await new Promise((r) => setTimeout(r, 60));
@@ -83,7 +84,7 @@ async function getWorld(id) {
   return worldCache;
 }
 function disposeScene(scene) {
-  scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
+  scene.traverse((o) => { if (o.isLight && o.shadow) o.shadow.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
 }
 
 // ---------- screens

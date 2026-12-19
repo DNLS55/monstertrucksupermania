@@ -2,6 +2,8 @@
 // Every builder returns { g, wheels: [{ g, steer }], seat: y, cam, legs?, lights }.
 import * as THREE from 'three';
 import { signTexture } from './tex.js';
+import { buildDriver } from './driver.js';
+import { bake } from './bake.js';
 
 export const VEHICLES = [
   { id: 'kart', name: 'Go-kart', th: 'โกคาร์ท', stats: { speed: 1.0, accel: 1.0, handling: 1.0, weight: 1.0 }, sound: 'kart' },
@@ -212,27 +214,29 @@ function cart(color) {
 
 const BUILDERS = { kart, tuktuk, etuktuk: (c) => tuktuk(c, true), taxi, songthaew, motorbike, elephant, horse, cart };
 
-/** Vehicle + driver. Returns the model object the Kart class drives. */
-export function buildVehicleModel(vehicleId, color, face) {
+/** Vehicle + 3D driver. Returns the model object the Kart class drives. char may be null (thumbnails). */
+export function buildVehicleModel(vehicleId, color, char) {
   const v = (BUILDERS[vehicleId] || kart)(color);
   const g = v.g; const [sx, sy, sz] = v.seat;
-  const shirtMat = new THREE.MeshStandardMaterial({ color: v.vest || color, roughness: 0.6 });
-  if (!v.headOnly) {
-    const shirt = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 0.45, 4, 10), shirtMat); shirt.position.set(sx, sy + 0.35, sz); g.add(shirt);
-    for (const sgn of [-1, 1]) { const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.45, 4, 6), shirtMat); arm.position.set(sx + sgn * 0.28, sy + 0.3, sz + 0.4); arm.rotation.x = 1.1; g.add(arm); }
+  let driver = null;
+  if (char) {
+    driver = buildDriver(char, { headOnly: v.headOnly, vest: v.vest });
+    driver.group.position.set(sx, sy + 0.86, sz); g.add(driver.group);
   }
-  const faceTex = new THREE.CanvasTexture(face); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
-  const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: faceTex, transparent: true, alphaTest: 0.05 }));
-  // in closed cars the big head pokes out of the sunroof
-  head.scale.set(1.45, 1.45, 1); head.position.set(sx, v.headOnly ? sy + 1.45 : sy + 1.3, sz); g.add(head);
   // night: headlight beam on the road
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 9).rotateX(-Math.PI / 2).translate(0, 0.09, 6.5), new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   beam.renderOrder = 2;
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55 }));
   blob.position.y = 0.04; blob.renderOrder = 1;
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // merge everything that does not move on its own into a few meshes (fewer draw calls on the TV);
+  // wheels other than the steering ones are merged too: a spinning round tyre looks the same standing still
+  const steerWheels = v.wheels.filter((w) => w.steer);
+  const keep = [...steerWheels.map((w) => w.g), ...(v.legs || []).map((l) => l.m), driver ? driver.head : null, driver ? driver.neck : null].filter(Boolean);
+  bake(g, keep);
+  if (driver) bake(driver.group, [driver.neck]);
   const root = new THREE.Group(); root.add(g); root.add(blob); g.add(beam);
-  return { root, body: g, wheels: v.wheels, head, blob, beam, legs: v.legs || null, gait: v.gait || 1, bob: v.bob || 0, lean: v.lean || 0.06, cam: v.cam, vehicle: vehicleId };
+  return { root, body: g, wheels: steerWheels, driver, head: driver ? driver.head : null, neck: driver ? driver.neck : null, blob, beam, legs: v.legs || null, gait: v.gait || 1, bob: v.bob || 0, lean: v.lean || 0.06, cam: v.cam, vehicle: vehicleId };
 }
 
 let _blob, _beam;
@@ -264,8 +268,7 @@ export function vehicleThumb(renderer, vehicleId, color, size = 256) {
     thumbCam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   }
   if (!thumbRT || thumbRT.width !== size) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(size, size, { samples: 4 }); thumbRT.texture.colorSpace = THREE.SRGBColorSpace; }
-  const face = document.createElement('canvas'); face.width = face.height = 8;
-  const m = buildVehicleModel(vehicleId, color, face); m.head.visible = false; m.blob.visible = false; m.beam.visible = false;
+  const m = buildVehicleModel(vehicleId, color, null); m.blob.visible = false; m.beam.visible = false;
   thumbScene.add(m.root);
   m.root.updateMatrixWorld(true);
   const bb = new THREE.Box3(); const tmp = new THREE.Box3(); m.root.traverseVisible((o) => { if (o.isMesh && !o.isInstancedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });

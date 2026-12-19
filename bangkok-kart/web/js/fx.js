@@ -24,8 +24,9 @@ export class Particles {
   }
   emit(x, y, z, vx, vy, vz, color, size, life, grav = 0) {
     let i = this.n < this.max ? this.n++ : (Math.random() * this.max) | 0;
-    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
-    const c = color.isColor ? color : new THREE.Color(color);
+    const P = this.pos, V = this.vel, i3 = i * 3;
+    P[i3] = x; P[i3 + 1] = y; P[i3 + 2] = z; V[i3] = vx; V[i3 + 1] = vy; V[i3 + 2] = vz;
+    const c = color.isColor ? color : colorOf(color);
     this.col[i * 3] = c.r; this.col[i * 3 + 1] = c.g; this.col[i * 3 + 2] = c.b;
     this.size[i] = size; this.life[i] = life; this.age[i] = 0; this.grav[i] = grav;
   }
@@ -36,7 +37,8 @@ export class Particles {
       if (this.age[i] >= this.life[i]) { // swap-remove
         const j = --this.n;
         if (i !== j) {
-          for (const arr of [this.pos, this.vel, this.col]) { arr[i * 3] = arr[j * 3]; arr[i * 3 + 1] = arr[j * 3 + 1]; arr[i * 3 + 2] = arr[j * 3 + 2]; }
+          const P = this.pos, V = this.vel, C = this.col, i3 = i * 3, j3 = j * 3;
+          P[i3] = P[j3]; P[i3 + 1] = P[j3 + 1]; P[i3 + 2] = P[j3 + 2]; V[i3] = V[j3]; V[i3 + 1] = V[j3 + 1]; V[i3 + 2] = V[j3 + 2]; C[i3] = C[j3]; C[i3 + 1] = C[j3 + 1]; C[i3 + 2] = C[j3 + 2];
           this.size[i] = this.size[j]; this.life[i] = this.life[j]; this.age[i] = this.age[j]; this.grav[i] = this.grav[j];
         }
         i--; continue;
@@ -46,7 +48,12 @@ export class Particles {
       a[i] = 1 - this.age[i] / this.life[i];
     }
     this.geo.setDrawRange(0, this.n);
-    for (const k of ['position', 'color', 'size', 'alpha']) this.geo.attributes[k].needsUpdate = true;
+    // upload only the live particles
+    for (const k of UPLOAD) { const at = this.geo.attributes[k]; at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, this.n) * at.itemSize); at.needsUpdate = true; }
   }
   setScale(h) { this.mat.uniforms.scale.value = h * 0.6; }
+  dispose() { this.points.parent && this.points.parent.remove(this.points); this.geo.dispose(); this.mat.dispose(); }
 }
+const UPLOAD = ['position', 'color', 'size', 'alpha'];
+const COLORS = new Map();
+function colorOf(s) { let c = COLORS.get(s); if (!c) { c = new THREE.Color(s); COLORS.set(s, c); } return c; }

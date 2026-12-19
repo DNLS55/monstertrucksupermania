@@ -4,6 +4,7 @@ import { canvas } from './tex.js';
 
 import { PALETTE } from './palette.js';
 import { VEHICLE_IDS } from './vehicles.js';
+import { rawFace } from './driver.js';
 const okVeh = (v, d = 'kart') => (VEHICLE_IDS.includes(v) ? v : d);
 export { PALETTE };
 
@@ -129,8 +130,8 @@ export async function buildRoster() {
   for (const [i, m] of fam.entries()) {
     const img = await loadImage(m.photo);
     const color = m.color || PALETTE[i % PALETTE.length];
-    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), vehicle: okVeh(store.get('veh.fam-' + m.id, m.vehicle)) });
+    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), faceRaw: rawFace(img, color), vehicle: okVeh(store.get('veh.fam-' + m.id, m.vehicle)) });
   }
-  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), vehicle: okVeh(store.get('veh.' + m.id, m.vehicle), m.vehicle) });
+  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), faceRaw: rawFace(m.draw, m.color), vehicle: okVeh(store.get('veh.' + m.id, m.vehicle), m.vehicle) });
   return out;
 }
