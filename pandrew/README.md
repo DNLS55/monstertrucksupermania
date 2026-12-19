@@ -4,6 +4,10 @@
 iPhone HEIC photos into PDFs, while baby chicks keep warm under a heat lamp and an original,
 fully synthesised hard-bop piano trio improvises in the background.
 
+![Pandrew on Windows, celebrating a finished PDF](docs/screenshot.png)
+
+*Screenshot taken by the packaged app itself on a Windows build machine (no sound card there, so the trio is silent).*
+
 - Add HEIC/HEIF (and JPEG, PNG, WebP, AVIF, TIFF) by button, folder or drag and drop.
 - Reorder (drag or buttons), rotate, remove; large preview.
 - One PDF or one PDF per photo; A4, Letter or photo-shaped pages; three quality levels.

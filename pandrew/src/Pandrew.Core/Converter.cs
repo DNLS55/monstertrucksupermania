@@ -24,6 +24,7 @@ public sealed class ConvertResult
 {
     public List<string> Written { get; } = new();
     public List<(string File, string Error)> Failed { get; } = new();
+    public bool Cancelled { get; set; }
 }
 
 /// <summary>Turns photos into PDFs.</summary>
@@ -51,10 +52,13 @@ public static class Converter
                     var pdf = new PdfWriter(fs, Path.GetFileNameWithoutExtension(o.Output));
                     for (int i = 0; i < inputs.Count; i++)
                     {
-                        ct.ThrowIfCancellationRequested();
                         progress?.Report(new ConvertProgress(i, inputs.Count, Path.GetFileName(inputs[i])));
-                        try { pdf.AddJpegPage(Imaging.Prepare(inputs[i], o.Quality, jobs[i].Rotation), o.PageSize, o.MarginPt); }
-                        catch (Exception ex) when (ex is not OperationCanceledException) { result.Failed.Add((inputs[i], Friendly(ex))); }
+                        ct.ThrowIfCancellationRequested();
+                        PreparedImage img;
+                        try { img = Imaging.Prepare(inputs[i], o.Quality, jobs[i].Rotation); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { result.Failed.Add((inputs[i], Friendly(ex))); continue; }
+                        // A write error here is not "one bad photo": let it end the job so the .part file is removed.
+                        pdf.AddJpegPage(img, o.PageSize, o.MarginPt);
                     }
                     if (pdf.PageCount == 0) { fs.Close(); File.Delete(tmp); return result; }
                     pdf.Finish();
@@ -74,8 +78,8 @@ public static class Converter
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < inputs.Count; i++)
             {
-                ct.ThrowIfCancellationRequested();
                 progress?.Report(new ConvertProgress(i, inputs.Count, Path.GetFileName(inputs[i])));
+                if (ct.IsCancellationRequested) { result.Cancelled = true; return result; }
                 string target = UniquePath(o.Output, SafeName(Path.GetFileNameWithoutExtension(inputs[i])), ".pdf", used);
                 string tmp = target + ".part";
                 try

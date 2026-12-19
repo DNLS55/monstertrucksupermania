@@ -119,6 +119,53 @@ public class ImagingAndPdfTests
         PdfCheck.AssertValid(File.ReadAllBytes(res.Written[0]), 1);
     }
 
+    [Fact]
+    public void Greyscale_photos_get_a_grey_colour_space()
+    {
+        var dir = Temp();
+        var grey = Path.Combine(dir, "mono.png");
+        using (var m = new MagickImage(MagickColors.Gray, 120, 80)) { m.ColorType = ColorType.Grayscale; m.Write(grey); }
+        var img = Imaging.Prepare(grey, PdfQuality.Best);
+        int comps = PdfWriter.JpegComponents(img.Jpeg);
+        var res = Converter.Run(new[] { grey, F("landscape.heic") }, new ConvertOptions { Output = Path.Combine(dir, "g.pdf") });
+        var text = Encoding.Latin1.GetString(File.ReadAllBytes(res.Written[0]));
+        PdfCheck.AssertValid(File.ReadAllBytes(res.Written[0]), 2);
+        Assert.Contains(comps == 1 ? "/ColorSpace /DeviceGray" : "/ColorSpace /DeviceRGB", text);
+        Assert.Contains("/ColorSpace /DeviceRGB", text);
+        Assert.Equal(3, PdfWriter.JpegComponents(Imaging.Prepare(F("landscape.heic")).Jpeg));
+    }
+
+    [Fact]
+    public void Cancelling_per_photo_keeps_what_was_saved_and_says_so()
+    {
+        var dir = Temp();
+        using var cts = new CancellationTokenSource();
+        var progress = new SyncProgress(p => { if (p.Done == 1) cts.Cancel(); });
+        var res = Converter.Run(new[] { F("landscape.heic"), F("portrait.heic"), F("tenbit.heic") },
+            new ConvertOptions { Output = dir, Mode = OutputMode.PdfPerPhoto }, progress, cts.Token);
+        Assert.True(res.Cancelled);
+        Assert.Single(res.Written);
+        Assert.Empty(Directory.GetFiles(dir, "*.part"));
+    }
+
+    [Fact]
+    public void Cancelling_one_pdf_leaves_no_files()
+    {
+        var dir = Temp();
+        using var cts = new CancellationTokenSource();
+        var progress = new SyncProgress(p => { if (p.Done == 1) cts.Cancel(); });
+        Assert.Throws<OperationCanceledException>(() => Converter.Run(new[] { F("landscape.heic"), F("portrait.heic") },
+            new ConvertOptions { Output = Path.Combine(dir, "x.pdf") }, progress, cts.Token));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    private sealed class SyncProgress : IProgress<ConvertProgress>
+    {
+        private readonly Action<ConvertProgress> _a;
+        public SyncProgress(Action<ConvertProgress> a) => _a = a;
+        public void Report(ConvertProgress value) => _a(value);
+    }
+
     [Theory]
     [InlineData("a<b>:c", "a_b__c")]
     [InlineData("trailing. ", "trailing")]

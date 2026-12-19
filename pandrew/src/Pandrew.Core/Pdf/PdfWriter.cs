@@ -75,7 +75,8 @@ public sealed class PdfWriter : IDisposable
 
         int imgId = NewId();
         Begin(imgId);
-        Raw($"<< /Type /XObject /Subtype /Image /Width {img.Width} /Height {img.Height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {img.Jpeg.Length} >>\nstream\n");
+        string colourSpace = JpegComponents(img.Jpeg) switch { 1 => "/DeviceGray", 4 => "/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", _ => "/DeviceRGB" };
+        Raw($"<< /Type /XObject /Subtype /Image /Width {img.Width} /Height {img.Height} /ColorSpace {colourSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length {img.Jpeg.Length} >>\nstream\n");
         Bytes(img.Jpeg);
         Raw("\nendstream\nendobj\n");
 
@@ -90,6 +91,24 @@ public sealed class PdfWriter : IDisposable
         Begin(pageId);
         Raw($"<< /Type /Page /Parent {PagesId} 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] /Resources << /XObject << /Im0 {imgId} 0 R >> /ProcSet [/PDF /ImageC] >> /Contents {contentId} 0 R >>\nendobj\n");
         _pageIds.Add(pageId);
+    }
+
+    /// <summary>The number of colour components in a JPEG, from its start-of-frame marker (3 if not found).</summary>
+    public static int JpegComponents(byte[] j)
+    {
+        int i = 2;
+        while (i + 9 < j.Length)
+        {
+            if (j[i] != 0xFF) { i++; continue; }
+            byte m = j[i + 1];
+            if (m == 0xFF) { i++; continue; }
+            if (m is 0xD8 or 0x01 || m is >= 0xD0 and <= 0xD7) { i += 2; continue; }
+            int len = (j[i + 2] << 8) | j[i + 3];
+            if (m is >= 0xC0 and <= 0xCF && m is not 0xC4 and not 0xC8 and not 0xCC) return j[i + 9];
+            if (m == 0xDA) break;
+            i += 2 + len;
+        }
+        return 3;
     }
 
     private static string PdfText(string s)

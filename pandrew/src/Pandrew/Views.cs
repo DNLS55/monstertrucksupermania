@@ -78,6 +78,8 @@ internal sealed class Header : Control
 /// <summary>Shows the selected photo on paper, or the drop target when the list is empty.</summary>
 internal sealed class PreviewView : Control
 {
+    private static readonly StringFormat Centered = new() { Alignment = StringAlignment.Center };
+    private static readonly StringFormat CenteredEllipsis = new() { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
     private Bitmap? _image;
     private string _caption = "";
     private string? _message;
@@ -117,7 +119,7 @@ internal sealed class PreviewView : Control
             using var small = Theme.TextFont(10.5f);
             using var blue = new SolidBrush(Theme.Blue);
             using var muted = new SolidBrush(Theme.Muted);
-            var fmt = new StringFormat { Alignment = StringAlignment.Center };
+            var fmt = Centered;
             g.DrawString("DROP YOUR HEIC PHOTOS HERE", big, blue, new RectangleF(box.X, box.Y + box.Height * 0.36f, box.Width, 60 * k), fmt);
             g.DrawString("iPhone photos (HEIC/HEIF) – plus JPEG, PNG, WebP, AVIF, TIFF.\nOr use “Add photos” on the left. Folders work too.",
                 small, muted, new RectangleF(box.X + 20 * k, box.Y + box.Height * 0.36f + 52 * k, box.Width - 40 * k, 80 * k), fmt);
@@ -147,7 +149,7 @@ internal sealed class PreviewView : Control
         g.DrawImage(_image, x, y, dw, dh);
         using var cf = Theme.SemiFont(9.5f);
         using var ink = new SolidBrush(Theme.Ink);
-        var fmt2 = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+        var fmt2 = CenteredEllipsis;
         g.DrawString(_caption, cf, ink, new RectangleF(0, h - capH - 4 * k, w, capH), fmt2);
     }
 }
@@ -155,6 +157,7 @@ internal sealed class PreviewView : Control
 /// <summary>The "Now playing" card for the Pandrew Trio.</summary>
 internal sealed class NowPlaying : Control
 {
+    private static readonly StringFormat OneLine = new() { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
     public string Tune { get; set; } = "The Pandrew Trio";
     public string Section { get; set; } = "Press play";
     public string Detail { get; set; } = "piano · bass · drums · all synthesised live";
@@ -193,7 +196,7 @@ internal sealed class NowPlaying : Control
         using var white = new SolidBrush(Color.White);
         using var grey = new SolidBrush(Color.FromArgb(170, 170, 170));
         g.DrawString(Playing ? "NOW PLAYING" : "THE PANDREW TRIO", small, amber, tx, 10 * k);
-        g.DrawString(Tune, tune, white, new RectangleF(tx, 22 * k, ClientSize.Width - tx - 8 * k, 26 * k), new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
+        g.DrawString(Tune, tune, white, new RectangleF(tx, 22 * k, ClientSize.Width - tx - 8 * k, 26 * k), OneLine);
         g.DrawString(Section, sec, white, tx, 46 * k);
         g.DrawString(Detail, small, grey, tx, 62 * k);
     }

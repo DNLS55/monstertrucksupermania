@@ -136,8 +136,9 @@ internal static class Instruments
         int sr = m.SampleRate;
         double f = Pitch.Frequency(midi);
         double period = sr / f;
-        int n = (int)Math.Floor(period - 0.5);
-        double frac = period - 0.5 - n;
+        // The loop reads line[idx] (n samples old) and line[idx+1] (n-1 old): its delay is n - 0.5 + allpass.
+        int n = (int)Math.Floor(period + 0.5);
+        double frac = period + 0.5 - n;
         if (frac < 0.1) { n--; frac += 1; }
         double c = (1 - frac) / (1 + frac);
 

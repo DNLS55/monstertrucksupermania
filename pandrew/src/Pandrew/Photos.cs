@@ -13,6 +13,7 @@ internal sealed class PhotoItem
     public int ThumbRotation { get; set; } = -1;
     public string Info { get; set; } = "reading…";
     public string? Error { get; set; }
+    public bool Removed { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
     public override string ToString() => Name;
@@ -50,6 +51,7 @@ internal sealed class ThumbLoader
             _owner.BeginInvoke(() =>
             {
                 var (bmp, err, bytes, fmt) = t.Result;
+                if (item.Removed || rotation != item.Rotation) { bmp?.Dispose(); return; } // superseded
                 item.Thumb?.Dispose();
                 item.Thumb = bmp;
                 item.ThumbRotation = rotation;

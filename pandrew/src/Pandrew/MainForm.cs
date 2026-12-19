@@ -25,8 +25,8 @@ internal sealed class MainForm : Form
     private readonly LinkLabel _openLink = new() { AutoSize = true, Text = "Open PDF", Visible = false, Font = Theme.SemiFont(9), LinkColor = Theme.Blue, Padding = new Padding(8, 6, 0, 0) };
     private readonly LinkLabel _folderLink = new() { AutoSize = true, Text = "Show in folder", Visible = false, Font = Theme.SemiFont(9), LinkColor = Theme.Blue, Padding = new Padding(8, 6, 0, 0) };
     private readonly FlatButton _play = new("▶  Play", Theme.Blue, Color.White);
-    private readonly FlatButton _next = new("Next ⏭", Color.FromArgb(48, 48, 54), Color.White);
-    private readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = 96, AutoSize = false, Height = 26 };
+    private readonly FlatButton _next = new("⏭", Color.FromArgb(48, 48, 54), Color.White);
+    private readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = 84, AutoSize = false, Height = 26 };
     private readonly CheckBox _vinyl = new() { Text = "Vinyl", ForeColor = Color.FromArgb(200, 200, 200), AutoSize = true, Font = Theme.TextFont(8.5f), Padding = new Padding(0, 4, 0, 0) };
     private readonly FlatButton _chicksTab = new("Hot chicks", Theme.Amber, Theme.Ink, 9);
     private readonly FlatButton _slidesTab = new("My slideshow…", Color.FromArgb(70, 50, 36), Color.White, 9);
@@ -36,6 +36,10 @@ internal sealed class MainForm : Form
     private CancellationTokenSource? _work;
     private int _previewVersion;
     private string? _lastOutput;
+    private static readonly StringFormat RowText = new() { Trimming = StringTrimming.EllipsisPath, FormatFlags = StringFormatFlags.NoWrap };
+    private readonly System.Windows.Forms.Timer _previewDebounce = new() { Interval = 120 };
+    private (PhotoItem Item, int Rotation)? _shown;
+    private bool _closeAfterWork;
     private Panel _left = null!, _right = null!;
     private int _dragFrom = -1;
     private Point _dragStart;
@@ -94,16 +98,18 @@ internal sealed class MainForm : Form
         var grey = Color.FromArgb(70, 68, 62);
         var up = new FlatButton("▲", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
         var down = new FlatButton("▼", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
-        var rotate = new FlatButton("⟳ Rotate", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
+        var rotate = new FlatButton("⟳", grey, Color.White) { Padding = new Padding(8, 4, 8, 4) };
         var remove = new FlatButton("✕ Remove", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
         var clear = new FlatButton("Clear", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
         up.Click += (_, _) => MoveSelection(-1);
         down.Click += (_, _) => MoveSelection(1);
         rotate.Click += (_, _) => RotateSelected();
         remove.Click += (_, _) => RemoveSelected();
-        clear.Click += (_, _) => { foreach (PhotoItem p in _list.Items) p.Thumb?.Dispose(); _list.Items.Clear(); UpdateState(); };
+        clear.Click += (_, _) => { foreach (PhotoItem p in _list.Items) { p.Removed = true; p.Thumb?.Dispose(); p.Thumb = null; } _list.Items.Clear(); _shown = null; UpdateState(); };
         var tips = new ToolTip();
         tips.SetToolTip(clear, "Empty the list. Your photo files are not touched.");
+        tips.SetToolTip(_next, "Next tune");
+        tips.SetToolTip(_play, "Play or pause the Pandrew Trio (Ctrl+M)");
         tips.SetToolTip(up, "Move up (Ctrl+↑)");
         tips.SetToolTip(down, "Move down (Ctrl+↓)");
         tips.SetToolTip(rotate, "Rotate 90° clockwise (Ctrl+R)");
@@ -162,7 +168,8 @@ internal sealed class MainForm : Form
     {
         _header.LinerNotesClicked += () => { using var f = new LinerNotes(); f.ShowDialog(this); };
         _list.DrawItem += DrawItem;
-        _list.SelectedIndexChanged += (_, _) => { ShowPreview(); UpdateState(); };
+        _list.SelectedIndexChanged += (_, _) => { _previewDebounce.Stop(); _previewDebounce.Start(); UpdateState(); };
+        _previewDebounce.Tick += (_, _) => { _previewDebounce.Stop(); ShowPreview(); };
         _list.MouseDown += (_, e) => { _dragFrom = _list.IndexFromPoint(e.Location); _dragStart = e.Location; };
         _list.MouseMove += (_, e) =>
         {
@@ -208,7 +215,7 @@ internal sealed class MainForm : Form
         _chicksTab.Click += (_, _) => { _scene.ShowChicks(); _settings.ShowSlideshow = false; Tabs(); };
         _slidesTab.Click += (_, _) => PickSlideshow();
 
-        _ui.Tick += (_, _) => { _now.Invalidate(); _scene.MusicPlaying = _fakeBand || _player?.IsPlaying == true; };
+        _ui.Tick += (_, _) => { _now.Invalidate(); _scene.MusicPlaying = _fakeBand || _player is { IsPlaying: true, Pausing: false }; };
         _ui.Start();
 
         Shown += (_, _) =>
@@ -216,9 +223,17 @@ internal sealed class MainForm : Form
             if (_settings.ShowSlideshow && Directory.Exists(_settings.SlideshowFolder) && _scene.ShowSlideshow(_settings.SlideshowFolder!) > 0) Tabs();
             if (_settings.MusicOn && Program.AutoPlayMusic) ToggleMusic();
         };
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
-            _work?.Cancel();
+            if (_work is not null)
+            {
+                // Let the conversion stop cleanly (and remove its temporary file) before closing.
+                e.Cancel = true;
+                _closeAfterWork = true;
+                _work.Cancel();
+                SetStatus("Stopping…");
+                return;
+            }
             _settings.Mode = _mode.SelectedIndex;
             _settings.Page = _page.SelectedIndex;
             _settings.Quality = _quality.SelectedIndex;
@@ -274,7 +289,7 @@ internal sealed class MainForm : Form
     private void ToggleMusic()
     {
         EnsurePlayer();
-        if (_player!.IsPlaying)
+        if (_player!.IsPlaying && !_player.Pausing)
         {
             _player.Pause();
             _settings.MusicOn = false;
@@ -289,8 +304,9 @@ internal sealed class MainForm : Form
                 _now.Detail = "Plug in speakers or headphones, then press Play.";
             }
         }
-        _now.Playing = _player.IsPlaying;
-        _play.Text = _player.IsPlaying ? "❚❚  Pause" : "▶  Play";
+        bool playing = _player.IsPlaying && !_player.Pausing;
+        _now.Playing = playing;
+        _play.Text = playing ? "❚❚  Pause" : "▶  Play";
         _now.Invalidate();
     }
 
@@ -387,7 +403,9 @@ internal sealed class MainForm : Form
         int first = _list.SelectedIndex;
         foreach (var p in _list.SelectedItems.Cast<PhotoItem>().ToList())
         {
+            p.Removed = true;
             p.Thumb?.Dispose();
+            p.Thumb = null;
             _list.Items.Remove(p);
         }
         if (_list.Items.Count > 0) _list.SelectedIndex = Math.Min(Math.Max(0, first), _list.Items.Count - 1);
@@ -426,7 +444,7 @@ internal sealed class MainForm : Form
         using var infoFont = Theme.TextFont(8.5f);
         using var ink = new SolidBrush(sel ? Color.White : Theme.Ink);
         using var muted = new SolidBrush(item.Error is not null ? Color.OrangeRed : sel ? Color.FromArgb(200, 210, 235) : Theme.Muted);
-        var fmt = new StringFormat { Trimming = StringTrimming.EllipsisPath, FormatFlags = StringFormatFlags.NoWrap };
+        var fmt = RowText;
         g.DrawString(item.Name, nameFont, ink, new RectangleF(tx, r.Y + 14 * k, r.Right - tx - 6 * k, 20 * k), fmt);
         string info = item.Info + (item.Rotation != 0 ? $" · rotated {item.Rotation}°" : "");
         g.DrawString(info, infoFont, muted, new RectangleF(tx, r.Y + 34 * k, r.Right - tx - 6 * k, 18 * k), fmt);
@@ -434,9 +452,11 @@ internal sealed class MainForm : Form
 
     private void ShowPreview()
     {
+        if (_list.SelectedItem is PhotoItem same && _shown is { } s && s.Item == same && s.Rotation == same.Rotation) return;
         int v = ++_previewVersion;
         if (_list.SelectedItem is not PhotoItem item)
         {
+            _shown = null;
             _preview.Empty = _list.Items.Count == 0;
             _preview.Show(null, "", "Select a photo to preview it.");
             return;
@@ -445,8 +465,10 @@ internal sealed class MainForm : Form
         _preview.Show(null, "", "Loading " + item.Name + "…");
         int rotation = item.Rotation;
         uint px = (uint)Math.Clamp(Math.Max(_preview.Width, _preview.Height) * 1.4, 800, 2400);
+        _shown = (item, rotation);
         Task.Run(() =>
         {
+            if (v != _previewVersion) return ((Bitmap?)null, (string?)null); // superseded before it started
             try
             {
                 var p = Imaging.Preview(item.Path, px, rotation);
@@ -535,7 +557,14 @@ internal sealed class MainForm : Form
         {
             var token = _work.Token;
             var result = await Task.Run(() => Converter.Run(jobs, options, progress, token));
-            _lastOutput = result.Written.Count == 1 ? result.Written[0] : result.Written.Count > 0 ? Path.GetDirectoryName(result.Written[0]) : null;
+            _lastOutput = perPhoto ? output : result.Written.FirstOrDefault();
+            if (result.Cancelled)
+            {
+                SetStatus(result.Written.Count == 0 ? "Cancelled. Nothing was saved." : $"Cancelled. {result.Written.Count} PDF{(result.Written.Count == 1 ? " was" : "s were")} already saved.", links: result.Written.Count > 0);
+                _openLink.Text = "Open folder";
+                _folderLink.Visible = false;
+                return;
+            }
             int pages = jobs.Count - result.Failed.Count;
             if (result.Written.Count > 0)
             {
@@ -568,6 +597,7 @@ internal sealed class MainForm : Form
             _progress.Visible = false;
             _scene.SetBusy(false);
             UpdateState();
+            if (_closeAfterWork) BeginInvoke(Close);
         }
     }
 

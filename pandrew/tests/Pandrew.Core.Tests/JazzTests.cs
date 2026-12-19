@@ -86,12 +86,13 @@ public class TuningTests
     [InlineData(33)]
     [InlineData(40)]
     [InlineData(47)]
+    [InlineData(50)]
     public void Bass_is_in_tune(int midi)
     {
         var m = new Mix(44100 * 2, 44100);
         Instruments.Bass(m, 0, midi, 1.5, 0.8f, new Random(1));
         double f = Measure(m.L, 44100, Pitch.Frequency(midi));
-        Assert.InRange(Cents(f, Pitch.Frequency(midi)), -8, 8);
+        Assert.InRange(Cents(f, Pitch.Frequency(midi)), -3, 3);
     }
 
     [Theory]

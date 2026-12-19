@@ -47,7 +47,12 @@ public sealed class JazzEngine
     }
 
     /// <summary>Skips to the start of the next tune.</summary>
-    public void SkipTune() => _queue.Clear();
+    public void SkipTune()
+    {
+        _queue.Clear();
+        _carryL = Array.Empty<float>();
+        _carryR = Array.Empty<float>();
+    }
 
     public JazzChunk Next()
     {
