@@ -1,0 +1,415 @@
+// Bangkok Kart – app shell: renderer, screens, race loop.
+import * as THREE from 'three';
+import qrcode from '../vendor/qrcode.mjs';
+import { Track } from './track.js';
+import { buildWorld } from './world.js';
+import { Race, ITEM_NAMES } from './race.js';
+import { HUD, fmtTime, drawItemIcon } from './hud.js';
+import { Input } from './input.js';
+import { buildRoster, saveFamilyMember, deleteFamilyMember, PALETTE } from './roster.js';
+import { initAudio, sfx, music, setEngines, engine } from './audio.js';
+import { isTV, exitApp, tvInfo, store } from './platform.js';
+import { openCropper } from './cropper.js';
+
+const COURSES = [
+  { id: 'lumpini', kind: 'Circuit' }, { id: 'siam', kind: 'Circuit' }, { id: 'chatuchak', kind: 'Circuit' },
+  { id: 'sukhumvit', kind: 'Point to point' }, { id: 'silom', kind: 'Point to point' }, { id: 'yaowarat', kind: 'Point to point' },
+];
+const PCOL = ['#e63946', '#1d7bf2', '#2bb673', '#ffb703'];
+
+const $ = (s) => document.querySelector(s);
+const ui = $('#ui'), loading = $('#loading');
+const settings = Object.assign({ speed: 'normal', laps: 'auto', kidMode: true, music: true, quality: 'auto' }, store.get('settings', {}));
+const quality = () => (settings.quality === 'auto' ? (isTV ? 'medium' : 'high') : settings.quality);
+
+// ---------- renderer
+const canvas = $('#game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setScissorTest(true);
+const hud = new HUD($('#hud'));
+const input = new Input();
+let W = 0, H = 0, renderScale = 1, maxScale = 1;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  // never render more than ~1920x1080 on a TV, 2560x1440 on a computer: the TV upscales to 4K itself
+  const cap = isTV ? 1920 * 1080 : 2560 * 1440;
+  maxScale = Math.min(dpr, Math.sqrt(cap / (W * H)));
+  renderScale = Math.min(renderScale === 1 ? maxScale : renderScale, maxScale);
+  renderer.setPixelRatio(renderScale); renderer.setSize(W, H, false);
+  hud.resize(W, H, Math.min(dpr, 1.5));
+}
+addEventListener('resize', resize); resize();
+
+// ---------- data
+const courseData = {};
+let roster = [];
+async function loadCourses() {
+  await Promise.all(COURSES.map(async (c) => { courseData[c.id] = await (await fetch(`courses/${c.id}.json`)).json(); }));
+}
+
+// ---------- world cache (one at a time to save TV memory)
+let worldCache = null; // {id, quality, world, track}
+async function getWorld(id) {
+  if (worldCache && worldCache.id === id && worldCache.quality === quality()) return worldCache;
+  if (worldCache) disposeScene(worldCache.world.scene);
+  const course = courseData[id];
+  loading.querySelector('.name').textContent = course.name; loading.querySelector('.th').textContent = course.th; loading.classList.add('on');
+  await new Promise((r) => setTimeout(r, 60));
+  const track = new Track(course);
+  const world = buildWorld(course, track, { renderer, shadows: quality() === 'high' });
+  renderer.shadowMap.enabled = quality() === 'high';
+  worldCache = { id, quality: quality(), world, track, course };
+  // compile shaders before the first frame
+  const cam = new THREE.PerspectiveCamera(70, W / H, 0.5, 4000); renderer.compile(world.scene, cam);
+  loading.classList.remove('on');
+  return worldCache;
+}
+function disposeScene(scene) {
+  scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
+}
+
+// ---------- screens
+let screen = null; // {name, nav(n, ctrl), tick?(dt)}
+let mode = 'menu'; // 'menu' | 'race'
+let race = null, views = [], attract = { s: 0 };
+let menuCourse = 'siam';
+let selCourse = 0;
+
+function show(name, arg) { screen = SCREENS[name](arg); screen.name = name; }
+
+function html(s) { ui.innerHTML = s; ui.className = 'on'; }
+function hideUI() { ui.className = ''; ui.innerHTML = ''; }
+
+function listScreen(title, items, opts = {}) {
+  let i = opts.index || 0;
+  const render = () => html(`<div class="panel ${opts.cls || ''}"><h2>${title}</h2>${opts.before || ''}<div class="list">${items.map((it, k) => `<div class="item ${k === i ? 'sel' : ''}">${typeof it.label === 'function' ? it.label() : it.label}</div>`).join('')}</div>${opts.after || ''}<p class="hint">${opts.hint || '▲▼ choose · OK select · BACK return'}</p></div>`);
+  render();
+  return {
+    nav(n) {
+      if (n.up) { i = (i + items.length - 1) % items.length; sfx('menu'); render(); }
+      if (n.down) { i = (i + 1) % items.length; sfx('menu'); render(); }
+      if ((n.left || n.right) && items[i].change) { items[i].change(n.left ? -1 : 1); sfx('menu'); render(); }
+      if (n.ok) { sfx('ok'); items[i].ok ? items[i].ok() : items[i].change && (items[i].change(1), render()); }
+      if (n.back && opts.back) { sfx('back'); opts.back(); }
+    },
+    render,
+  };
+}
+
+const SCREENS = {
+  title() {
+    html(`<div class="title"><div class="logo"><span class="l1">BANGKOK</span><span class="l2">KART</span><span class="th">กรุงเทพฯ คาร์ท</span></div>
+      <p class="blink">Press OK to start</p><p class="small">Real Bangkok streets · up to 4 players · family photo racers</p></div>`);
+    return { nav(n) { if (n.ok || n.start) { initAudio(); music(settings.music); sfx('ok'); show('main'); } if (n.back && isTV) exitApp(); } };
+  },
+  main() {
+    const items = [
+      { label: '🏁 Race', ok: () => show('course') },
+      { label: '👨‍👩‍👦 Family racers', ok: () => show('family') },
+      { label: '⚙️ Settings', ok: () => show('settings') },
+    ];
+    if (isTV) items.push({ label: '⏻ Exit', ok: () => exitApp() });
+    return listScreen('Bangkok Kart', items, { back: () => show('title'), cls: 'main' });
+  },
+  settings() {
+    const opt = (key, vals, names) => ({
+      label: () => `${names.title} <b>‹ ${names[settings[key]] ?? settings[key]} ›</b>`,
+      change: (d) => { const i = vals.indexOf(settings[key]); settings[key] = vals[(i + d + vals.length) % vals.length]; store.set('settings', settings); if (key === 'music') music(settings.music); },
+    });
+    return listScreen('Settings', [
+      opt('speed', ['easy', 'normal', 'fast'], { title: 'Speed', easy: 'Easy (tuk-tuk)', normal: 'Normal (scooter)', fast: 'Fast (rocket)' }),
+      opt('laps', ['auto', 1, 2, 3, 5], { title: 'Laps on circuits', auto: 'Auto' }),
+      opt('kidMode', [true, false], { title: 'Kid mode (auto-gas, steering help)', true: 'On', false: 'Off' }),
+      opt('music', [true, false], { title: 'Music', true: 'On', false: 'Off' }),
+      opt('quality', ['auto', 'high', 'medium', 'low'], { title: 'Graphics', auto: 'Auto', high: 'High (shadows)', medium: 'Medium', low: 'Low (fastest)' }),
+      { label: 'Done', ok: () => show('main') },
+    ], { back: () => show('main'), hint: '▲▼ choose · ◀▶ change · BACK return' });
+  },
+  course() {
+    const render = () => {
+      html(`<div class="panel wide"><h2>Choose a Bangkok route</h2><div class="courses">${COURSES.map((c, k) => {
+        const d = courseData[c.id];
+        const info = d.type === 'circuit' ? `Circuit · ${(d.length / 1000).toFixed(1)} km lap` : `Point to point · ${(d.length / 1000).toFixed(1)} km`;
+        return `<div class="course ${k === selCourse ? 'sel' : ''}"><canvas data-id="${c.id}" width="240" height="150"></canvas><div class="cname">${d.name}</div><div class="cth">${d.th}</div><div class="cinfo">${info}</div></div>`;
+      }).join('')}</div><p class="hint">◀▶▲▼ choose · OK select · BACK return · Map data © OpenStreetMap contributors</p></div>`);
+      ui.querySelectorAll('canvas[data-id]').forEach((cv) => drawMiniMap(cv, courseData[cv.dataset.id]));
+    };
+    render();
+    return {
+      nav(n) {
+        const c = selCourse;
+        if (n.left) selCourse = (selCourse + 5) % 6; if (n.right) selCourse = (selCourse + 1) % 6;
+        if (n.up || n.down) selCourse = (selCourse + 3) % 6;
+        if (c !== selCourse) { sfx('menu'); render(); }
+        if (n.ok) { sfx('ok'); show('join'); }
+        if (n.back) { sfx('back'); show('main'); }
+      },
+    };
+  },
+  join() {
+    const players = []; // {ctrl, cursor, locked}
+    const cols = 6;
+    const render = () => {
+      html(`<div class="panel wide join"><h2>Who is racing? <small>${courseData[COURSES[selCourse].id].name}</small></h2>
+        <div class="chars">${roster.map((c, k) => {
+          const here = players.map((p, i) => (p.cursor === k ? `<span class="pc" style="background:${PCOL[i]}">P${i + 1}${p.locked ? ' ✓' : ''}</span>` : '')).join('');
+          const taken = players.find((p) => p.locked && p.cursor === k);
+          return `<div class="char ${taken ? 'taken' : ''}" style="--c:${c.color}"><img src="${c.face.toDataURL()}"><div class="nm">${esc(c.name)}</div><div class="pcs">${here}</div></div>`;
+        }).join('')}</div>
+        <div class="slots">${[0, 1, 2, 3].map((i) => { const p = players[i]; return `<div class="slot" style="--p:${PCOL[i]}">${p ? `<b>P${i + 1}</b> ${esc(roster[p.cursor].name)} ${p.locked ? '✓' : ''}<br><small>${esc(p.ctrl.name)}</small>` : `<b>P${i + 1}</b><br><small>press OK to join</small>`}</div>`; }).join('')}</div>
+        <p class="hint">${players.length && players.every((p) => p.locked) ? '<b class="go">Press OK to race!</b> · ' : ''}Each controller: OK to join · arrows choose · OK lock in · BACK undo</p></div>`);
+    };
+    // the controller that opened this screen joins straight away
+    const opener = input.anyNav().from;
+    if (opener) players.push({ ctrl: opener, cursor: 0, locked: false });
+    render();
+    return {
+      perController: true,
+      nav(n, ctrl) {
+        let p = players.find((q) => q.ctrl === ctrl);
+        if (!p) {
+          if (n.ok && players.length < 4) { let cur = 0; while (players.some((q) => q.cursor === cur)) cur++; players.push({ ctrl, cursor: cur, locked: false }); sfx('ok'); render(); }
+          else if (n.back && !players.length) { show('course'); }
+          return;
+        }
+        if (!p.locked) {
+          const before = p.cursor;
+          if (n.left) p.cursor = (p.cursor + roster.length - 1) % roster.length;
+          if (n.right) p.cursor = (p.cursor + 1) % roster.length;
+          if (n.up) p.cursor = Math.max(0, p.cursor - cols); if (n.down) p.cursor = Math.min(roster.length - 1, p.cursor + cols);
+          if (before !== p.cursor) { sfx('menu'); render(); }
+          if (n.ok && !players.some((q) => q !== p && q.locked && q.cursor === p.cursor)) { p.locked = true; sfx('ok'); render(); return; }
+          if (n.back) { players.splice(players.indexOf(p), 1); sfx('back'); if (!players.length) show('course'); else render(); }
+        } else {
+          if (n.ok && players.every((q) => q.locked)) { sfx('go'); startRace(COURSES[selCourse].id, players.map((q) => ({ controller: q.ctrl, char: roster[q.cursor] }))); return; }
+          if (n.back) { p.locked = false; sfx('back'); render(); }
+        }
+      },
+    };
+  },
+  family() { return isTV ? familyTV() : familyBrowser(); },
+  pause() {
+    return listScreen('Paused', [
+      { label: 'Resume', ok: () => { race.paused = false; hideUI(); screen = null; } },
+      { label: 'Restart race', ok: () => startRace(worldCache.id, race.humans.map((h) => ({ controller: h.controller, char: h.char }))) },
+      { label: 'Quit to menu', ok: () => endRace() },
+    ], { back: () => { race.paused = false; hideUI(); screen = null; } });
+  },
+  results() {
+    const res = race.results();
+    const rows = res.map((k) => `<div class="res ${k.human ? 'me' : ''}" style="--c:${k.char.color}"><span class="rp">${k.place}</span><img src="${k.char.face.toDataURL()}"><span class="rn">${esc(k.char.name)}${k.human ? ` <i>P${k.player + 1}</i>` : ''}</span><span class="rt">${k.finished ? fmtTime(k.finishTime - race.goT) : '—'}</span></div>`).join('');
+    const humans = race.humans.map((h) => ({ controller: h.controller, char: h.char }));
+    const next = (selCourse + 1) % COURSES.length;
+    return listScreen('Results', [
+      { label: '🔁 Race again', ok: () => startRace(worldCache.id, humans) },
+      { label: `➡️ Next: ${courseData[COURSES[next].id].name}`, ok: () => { selCourse = next; startRace(COURSES[next].id, humans); } },
+      { label: '🏠 Menu', ok: () => endRace() },
+    ], { before: `<div class="results">${rows}</div>`, cls: 'resultsPanel', back: () => endRace() });
+  },
+};
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function drawMiniMap(cv, d) {
+  const g = cv.getContext('2d'); const P = d.path;
+  let a = 1e9, b = -1e9, c = 1e9, e = -1e9; for (const [x, z] of P) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); e = Math.max(e, z); }
+  const s = Math.min((cv.width - 30) / (b - a), (cv.height - 30) / (e - c)), ox = (cv.width - (b - a) * s) / 2, oy = (cv.height - (e - c) * s) / 2;
+  g.fillStyle = d.theme === 'park' ? '#bfe3b4' : d.theme === 'chinatown' ? '#ffd6d6' : d.theme === 'market' ? '#ffe9b8' : '#d6e6f5'; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = 'rgba(0,0,0,0.12)';
+  for (const bd of d.buildings) { if (bd.h < 4) continue; g.beginPath(); bd.p.forEach(([x, z], i) => (i ? g.lineTo(ox + (x - a) * s, oy + (z - c) * s) : g.moveTo(ox + (x - a) * s, oy + (z - c) * s))); g.fill(); }
+  g.lineJoin = g.lineCap = 'round';
+  for (const [col, w] of [['#1b1b2f', 9], ['#ffffff', 5]]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); P.forEach(([x, z], i) => (i ? g.lineTo(ox + (x - a) * s, oy + (z - c) * s) : g.moveTo(ox + (x - a) * s, oy + (z - c) * s))); if (d.type === 'circuit') g.closePath(); g.stroke(); }
+  const [sx, sz] = P[d.type === 'circuit' ? 0 : 15]; g.fillStyle = '#2bb673'; g.beginPath(); g.arc(ox + (sx - a) * s, oy + (sz - c) * s, 6, 0, 7); g.fill();
+  if (d.type !== 'circuit') { const [ex, ez] = P[P.length - 10]; g.fillStyle = '#e63946'; g.beginPath(); g.arc(ox + (ex - a) * s, oy + (ez - c) * s, 6, 0, 7); g.fill(); }
+}
+
+// ----- family screens
+async function familyTV() {
+  const info = (await tvInfo()) || {};
+  const url = info.url || '';
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  let i = 0;
+  const fam = roster.filter((c) => c.family);
+  const render = () => html(`<div class="panel wide family"><h2>Family racers</h2><div class="famgrid">
+    <div class="qr">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<p>Scan with your phone (same Wi-Fi), or open<br><b>${esc(url)}</b><br>PIN <b class="pin">${esc(info.pin || '----')}</b></p>
+      <p class="small">Pick photos from your iPhone or Mac Photos library, crop the face, add the name. They appear here straight away.</p></div>
+    <div class="fams">${fam.length ? fam.map((c, k) => `<div class="fam ${k === i ? 'sel' : ''}"><img src="${c.face.toDataURL()}"><span>${esc(c.name)}</span><em>OK = remove</em></div>`).join('') : '<p>No family racers yet.</p>'}</div></div>
+    <p class="hint">▲▼ choose · OK remove · BACK return</p></div>`);
+  render();
+  const timer = setInterval(async () => { // live refresh while phones upload
+    const nr = await buildRoster(); if (nr.filter((c) => c.family).length !== fam.length && screen && screen.name === 'family') { roster = nr; show('family'); }
+  }, 2500);
+  return {
+    nav(n) {
+      if (n.up && i > 0) { i--; render(); } if (n.down && i < fam.length - 1) { i++; render(); }
+      if (n.ok && fam[i]) { if (confirm(`Remove ${fam[i].name}?`)) deleteFamilyMember(fam[i].famId).then(async () => { roster = await buildRoster(); clearInterval(timer); show('family'); }); }
+      if (n.back) { clearInterval(timer); show('main'); }
+    },
+  };
+}
+function familyBrowser() {
+  const fam = roster.filter((c) => c.family); let i = 0;
+  const items = [{ label: '➕ Add family member (photo)', ok: addMember }, ...fam.map((c) => ({ label: `<img class="mini" src="${c.face.toDataURL()}"> ${esc(c.name)} <em>(OK = remove)</em>`, ok: async () => { if (confirm(`Remove ${c.name}?`)) { await deleteFamilyMember(c.famId); roster = await buildRoster(); show('family'); } } })), { label: 'Done', ok: () => show('main') }];
+  const s = listScreen('Family racers', items, { back: () => show('main'), after: '<p class="small">Choose a photo from your Photos library (on a Mac the file picker shows “Photos” in the sidebar), crop the face and type the name. On the Google TV app you add photos from your phone instead.</p>' });
+  return s;
+  function addMember() {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    f.onchange = () => {
+      if (!f.files[0]) return;
+      openCropper(f.files[0], {
+        onDone: async (data) => {
+          const name = (prompt('Name of this racer?', 'Lucas') || 'Racer').slice(0, 16);
+          await saveFamilyMember({ id: Date.now().toString(36), name, color: PALETTE[(fam.length) % PALETTE.length], photo: data });
+          roster = await buildRoster(); show('family');
+        },
+      });
+    };
+    f.click();
+  }
+}
+
+// ---------- race
+async function startRace(id, humans) {
+  hideUI(); screen = null;
+  if (race) { race.dispose(); race = null; }
+  const wc = await getWorld(id);
+  race = new Race({ course: wc.course, track: wc.track, world: wc.world, roster, humans, settings });
+  mode = 'race';
+  views = layoutViews(race.humans);
+  initAudio(); setEngines(race.humans.length); music(settings.music, 140);
+}
+function endRace() {
+  if (race) { race.dispose(); race = null; }
+  setEngines(0); mode = 'menu'; views = []; show('main'); music(settings.music);
+}
+function layoutViews(humans) {
+  const n = humans.length;
+  const rects = n === 1 ? [[0, 0, 1, 1]] : n === 2 ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
+  return humans.map((k, i) => {
+    const cam = new THREE.PerspectiveCamera(70, 1, 0.3, 3500);
+    const v = { kart: k, rect: rects[i], cam, camPos: new THREE.Vector3(), look: new THREE.Vector3(), init: false, fov: 70 };
+    return v;
+  });
+}
+function updateCamera(v, dt) {
+  const k = v.kart; const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
+  const back = 6.4 + Math.max(0, k.speed) * 0.04, up = 2.7;
+  const tx = k.pos.x - fx * back, tz = k.pos.z - fz * back, ty = k.pos.y * 0.5 + up;
+  if (!v.init) { v.camPos.set(tx, ty, tz); v.look.set(k.pos.x + fx * 4, 1.3, k.pos.z + fz * 4); v.init = true; }
+  const a = 1 - Math.exp(-dt * (k.drift ? 5 : 7));
+  v.camPos.x += (tx - v.camPos.x) * a; v.camPos.z += (tz - v.camPos.z) * a; v.camPos.y += (ty - v.camPos.y) * (1 - Math.exp(-dt * 5));
+  const lx = k.pos.x + fx * 4, lz = k.pos.z + fz * 4;
+  v.look.x += (lx - v.look.x) * Math.min(1, a * 1.6); v.look.z += (lz - v.look.z) * Math.min(1, a * 1.6); v.look.y = 1.3 + k.pos.y * 0.5;
+  v.cam.position.copy(v.camPos); v.cam.lookAt(v.look);
+  const fov = 68 + (k.boost > 0 || k.turbo > 0 ? 12 : 0) + Math.max(0, k.speed) * 0.12;
+  v.fov += (fov - v.fov) * (1 - Math.exp(-dt * 4)); v.cam.fov = v.fov;
+  if (k.spin > 0) v.cam.position.y += Math.sin(performance.now() / 30) * 0.05;
+}
+
+function handleRaceEvents() {
+  for (const e of race.events) {
+    const k = e.kart;
+    switch (e.type) {
+      case 'count': sfx('count', e.n); break;
+      case 'go': sfx('go'); break;
+      case 'box': if (k.human) sfx('box'); break;
+      case 'gotItem': if (k.human) { sfx('gotItem'); hud.message(k, ITEM_NAMES[k.item], '#ffffff', 1.0); } break;
+      case 'boost': if (k.human) sfx('boost'); break;
+      case 'turbo': if (k.human) { sfx('turbo'); hud.message(k, 'TURBO TUK-TUK!', '#ffd23f'); } break;
+      case 'horn': sfx('horn'); break;
+      case 'throw': if (k.human) sfx('throw'); break;
+      case 'drop': if (k.human) sfx('drop'); break;
+      case 'hit': if (k.human) { sfx('hit'); hud.message(k, 'Oops!', '#ff8fab', 1); } break;
+      case 'bump': if (Math.random() < 0.3) sfx('bump'); break;
+      case 'lap': sfx('lap'); hud.message(k, `LAP ${k.lap + 1}`, '#ffffff'); break;
+      case 'finalLap': sfx('finalLap'); hud.message(k, 'FINAL LAP!', '#ffd23f', 2); break;
+      case 'finish': sfx('finish'); break;
+    }
+  }
+  race.events.length = 0;
+}
+
+// ---------- main loop
+let last = performance.now(), frameAvg = 16, adaptT = 0;
+const attractCam = new THREE.PerspectiveCamera(60, 1, 1, 4000);
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  frameAvg += ((now - (frame.prev || now)) - frameAvg) * 0.05; frame.prev = now;
+  input.poll(dt);
+
+  // menu navigation (per controller for the join screen)
+  if (screen) {
+    if (screen.perController) { for (const c of input.list()) { const n = c.nav(); if (Object.values(n).some(Boolean)) screen.nav(n, c); if (!screen || !screen.perController) break; } }
+    else { const n = input.anyNav(); if (Object.values(n).some(Boolean)) screen.nav(n, n.from); }
+  }
+
+  renderer.setScissorTest(true);
+  if (mode === 'race' && race) {
+    if (!race.paused) {
+      for (const h of race.humans) { const n = h.controller.nav(); if ((n.start || (n.back && h.controller.kind !== 'pad') || (h.controller.kind === 'pad' && h.controller.pressed.start)) && race.state !== 'done' && !screen) { race.paused = true; show('pause'); break; } }
+    }
+    if (!race.paused) {
+      // fixed physics steps for stable handling
+      race.acc = (race.acc || 0) + dt; let steps = 0;
+      const inputs = race.humans.map((h) => h.controller.race());
+      while (race.acc >= 1 / 120 && steps < 12) { race.update(1 / 120, inputs); race.acc -= 1 / 120; steps++; inputs.forEach((i) => { i.driftPressed = false; i.item = false; }); }
+      handleRaceEvents();
+      race.humans.forEach((h, i) => engine(i, h.speed, h.boost > 0 || h.turbo > 0, race.state !== 'done'));
+      if (race.state === 'done' && !screen) show('results');
+    }
+    const wc = worldCache;
+    wc.world.update(race.t, race.humans[0].pos);
+    const px = []; // viewports in pixels
+    for (const v of views) {
+      updateCamera(v, dt);
+      const [rx, ry, rw, rh] = v.rect; const x = rx * W, y = ry * H, w = rw * W, h = rh * H;
+      v.cam.aspect = w / h; v.cam.updateProjectionMatrix();
+      renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
+      race.sparks.setScale(h); race.dust.setScale(h);
+      renderer.render(wc.world.scene, v.cam);
+      px.push({ kart: v.kart, x, y, w, h });
+    }
+    if (views.length === 3) { // fourth quadrant: overview camera following the leader
+      const lead = race.karts.find((k) => k.place === 1); const x = W / 2, y = H / 2, w = W / 2, h = H / 2;
+      attractCam.aspect = w / h; attractCam.updateProjectionMatrix(); attractCam.position.set(lead.pos.x + 40, 60, lead.pos.z + 40); attractCam.lookAt(lead.pos.x, 0, lead.pos.z);
+      renderer.setViewport(x, 0, w, h); renderer.setScissor(x, 0, w, h); renderer.render(wc.world.scene, attractCam);
+    }
+    hud.draw(race, px, dt);
+  } else if (worldCache) {
+    // attract mode: fly over the current course
+    const wc = worldCache, tr = wc.track; attract.s += dt * 18;
+    const p = tr.at(attract.s, 0), q = tr.at(attract.s + 90, 0);
+    attractCam.position.set(p.x - p.tz * 30, 32, p.z + p.tx * 30); attractCam.lookAt(q.x, 4, q.z);
+    attractCam.aspect = W / H; attractCam.updateProjectionMatrix();
+    wc.world.update(performance.now() / 1000, { x: p.x, z: p.z });
+    renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H);
+    renderer.render(wc.world.scene, attractCam);
+    hud.clear();
+  }
+
+  // adaptive resolution: keep the frame rate up on slower TV chips
+  adaptT += dt;
+  if (adaptT > 2) {
+    adaptT = 0;
+    if (frameAvg > 21 && renderScale > maxScale * 0.5) { renderScale *= 0.87; renderer.setPixelRatio(renderScale); renderer.setSize(W, H, false); }
+    else if (frameAvg < 15 && renderScale < maxScale) { renderScale = Math.min(maxScale, renderScale * 1.08); renderer.setPixelRatio(renderScale); renderer.setSize(W, H, false); }
+  }
+  window.__perf = { frameAvg, renderScale, maxScale };
+}
+
+// ---------- boot
+(async function boot() {
+  loading.classList.add('on'); loading.querySelector('.name').textContent = 'Bangkok Kart';
+  await loadCourses();
+  roster = await buildRoster();
+  await getWorld(menuCourse);
+  show('title');
+  requestAnimationFrame(frame);
+  // test hooks
+  window.__game = { startRace: (id, n = 1) => { const cs = input.list(); startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i] }))); }, get race() { return race; }, show, settings, input };
+})();

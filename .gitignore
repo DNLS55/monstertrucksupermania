@@ -7,3 +7,4 @@ test/fixtures/generated/
 test-results/
 playwright-report/
 *.log
+bangkok-kart/android/build/

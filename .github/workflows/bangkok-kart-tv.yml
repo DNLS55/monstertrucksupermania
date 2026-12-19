@@ -1,0 +1,30 @@
+name: Bangkok Kart (Google TV app)
+
+on:
+  push:
+    paths: ['bangkok-kart/**', '.github/workflows/bangkok-kart-tv.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build Android TV APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android platform and build tools
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Build APK
+        run: bangkok-kart/android/build-apk.sh "$RUNNER_TEMP/apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BangkokKart-apk
+          path: ${{ runner.temp }}/apk/BangkokKart.apk
+          if-no-files-found: error

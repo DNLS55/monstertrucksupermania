@@ -3,7 +3,9 @@ name: Windows build
 on:
   push:
     branches: ['**']
+    paths-ignore: ['bangkok-kart/**', '.github/workflows/bangkok-kart-tv.yml']
   pull_request:
+    paths-ignore: ['bangkok-kart/**', '.github/workflows/bangkok-kart-tv.yml']
   workflow_dispatch:
 
 permissions:
