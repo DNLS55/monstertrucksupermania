@@ -24,7 +24,7 @@ export class Race {
     this.karts = chars.map((ch, k) => {
       const veh = k < humans.length ? (humans[k].vehicle || ch.vehicle) : ch.vehicle;
       const kart = new Kart(ch, buildKartModel(ch.color, ch.face, veh), { maxSpeed });
-      kart.m.beam.material.opacity = (world.night || 0) * 0.7;
+      kart.m.beam.material.opacity = (world.night || 0) * 0.45;
       this.scene.add(kart.m.root);
       if (k < humans.length) { kart.human = true; kart.player = k; kart.controller = humans[k].controller; kart.assist = settings.kidMode || humans[k].controller.kind === 'remote'; }
       else {

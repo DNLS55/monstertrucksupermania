@@ -9,6 +9,7 @@ import { Input } from './input.js';
 import { buildRoster, saveFamilyMember, deleteFamilyMember, PALETTE } from './roster.js';
 import { initAudio, sfx, music, setEngines, engine } from './audio.js';
 import { vehicleById, vehicleThumb, VEHICLE_IDS } from './vehicles.js';
+import { resolveHour } from './sky.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
 import { openCropper } from './cropper.js';
 
@@ -20,7 +21,7 @@ const PCOL = ['#e63946', '#1d7bf2', '#2bb673', '#ffb703'];
 
 const $ = (s) => document.querySelector(s);
 const ui = $('#ui'), loading = $('#loading');
-const settings = Object.assign({ speed: 'normal', laps: 'auto', kidMode: true, music: true, quality: 'auto' }, store.get('settings', {}));
+const settings = Object.assign({ speed: 'normal', laps: 'auto', kidMode: true, music: true, quality: 'auto', time: 'now' }, store.get('settings', {}));
 const quality = () => (settings.quality === 'auto' ? (isTV ? 'medium' : 'high') : settings.quality);
 
 // ---------- renderer
@@ -52,16 +53,27 @@ async function loadCourses() {
   await Promise.all(COURSES.map(async (c) => { courseData[c.id] = await (await fetch(`courses/${c.id}.json`)).json(); }));
 }
 
+// ---------- time of day (Bangkok clock, or a fixed time from the settings)
+function applyTime(world, force) {
+  if (!world) return;
+  const now = performance.now();
+  if (!force && world.timeSetting === settings.time && (settings.time !== 'now' || now - world.timeAt < 60000)) return;
+  const { hour, doy } = resolveHour(settings.time);
+  world.setTime(hour, doy); world.timeSetting = settings.time; world.timeAt = now;
+}
+
 // ---------- world cache (one at a time to save TV memory)
 let worldCache = null; // {id, quality, world, track}
 async function getWorld(id) {
-  if (worldCache && worldCache.id === id && worldCache.quality === quality()) return worldCache;
+  if (worldCache && worldCache.id === id && worldCache.quality === quality()) { applyTime(worldCache.world, true); return worldCache; }
   if (worldCache) disposeScene(worldCache.world.scene);
   const course = courseData[id];
   loading.querySelector('.name').textContent = course.name; loading.querySelector('.th').textContent = course.th; loading.classList.add('on');
   await new Promise((r) => setTimeout(r, 60));
   const track = new Track(course);
-  const world = buildWorld(course, track, { renderer, shadows: quality() === 'high' });
+  const { hour, doy } = resolveHour(settings.time);
+  const world = buildWorld(course, track, { renderer, shadows: quality() === 'high', hour, doy });
+  world.timeSetting = settings.time; world.timeAt = performance.now();
   renderer.shadowMap.enabled = quality() === 'high';
   worldCache = { id, quality: quality(), world, track, course };
   // compile shaders before the first frame
@@ -155,6 +167,7 @@ const SCREENS = {
       opt('laps', ['auto', 1, 2, 3, 5], { title: 'Laps on circuits', auto: 'Auto' }),
       opt('kidMode', [true, false], { title: 'Kid mode (auto-gas, steering help)', true: 'On', false: 'Off' }),
       opt('music', [true, false], { title: 'Music', true: 'On', false: 'Off' }),
+      opt('time', ['now', 'morning', 'midday', 'sunset', 'night'], { title: 'Time of day', now: 'Bangkok now', morning: 'Morning', midday: 'Midday', sunset: 'Sunset', night: 'Night' }),
       opt('quality', ['auto', 'high', 'medium', 'low'], { title: 'Graphics', auto: 'Auto', high: 'High (shadows)', medium: 'Medium', low: 'Low (fastest)' }),
       { label: 'Done', ok: () => show('main') },
     ], { back: () => show('main'), hint: '▲▼ choose · ◀▶ change · BACK return' });
@@ -324,7 +337,7 @@ async function startRace(id, humans) {
   race = new Race({ course: wc.course, track: wc.track, world: wc.world, roster, humans, settings });
   mode = 'race';
   views = layoutViews(race.humans);
-  initAudio(); setEngines(race.humans.length); music(settings.music, 140);
+  initAudio(); setEngines(race.humans.length, race.humans.map((h) => vehicleById(h.m.vehicle).sound)); music(settings.music, 'race');
 }
 function endRace() {
   if (race) { race.dispose(); race = null; }
@@ -363,9 +376,9 @@ function handleRaceEvents() {
       case 'go': sfx('go'); break;
       case 'box': if (k.human) sfx('box'); break;
       case 'gotItem': if (k.human) { sfx('gotItem'); hud.message(k, ITEM_NAMES[k.item], '#ffffff', 1.0); } break;
-      case 'boost': if (k.human) sfx('boost'); break;
+      case 'boost': if (k.human) { sfx('boost'); if (k.m.vehicle === 'elephant') sfx('trumpet'); if (k.m.vehicle === 'horse') sfx('neigh'); } break;
       case 'turbo': if (k.human) { sfx('turbo'); hud.message(k, 'TURBO TUK-TUK!', '#ffd23f'); } break;
-      case 'horn': sfx('horn'); break;
+      case 'horn': sfx(k && k.m.vehicle === 'elephant' ? 'trumpet' : k && k.m.vehicle === 'horse' ? 'neigh' : 'horn'); break;
       case 'throw': if (k.human) sfx('throw'); break;
       case 'drop': if (k.human) sfx('drop'); break;
       case 'hit': if (k.human) { sfx('hit'); hud.message(k, 'Oops!', '#ff8fab', 1); } break;
@@ -383,6 +396,7 @@ let last = performance.now(), frameAvg = 16, adaptT = 0;
 const attractCam = new THREE.PerspectiveCamera(60, 1, 1, 4000);
 function frame(now) {
   requestAnimationFrame(frame);
+  if (worldCache) { applyTime(worldCache.world, false); renderer.toneMappingExposure = worldCache.world.exposure; }
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   frameAvg += ((now - (frame.prev || now)) - frameAvg) * 0.05; frame.prev = now;
   input.poll(dt);

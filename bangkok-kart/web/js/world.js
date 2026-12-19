@@ -1,6 +1,7 @@
 // Builds the 3D Bangkok scene for one course from its OpenStreetMap-derived JSON.
 import * as THREE from 'three';
 import * as T from './tex.js';
+import { skyLook, SKY_VERT, SKY_FRAG } from './sky.js';
 
 const PASTEL = ['#f6d6a8', '#f2b5a0', '#b8e0d2', '#f7e3af', '#d6e2f0', '#f4c2c2', '#ececec', '#c9e4ca', '#ffd6a5', '#e2ece9', '#fde2e4', '#cddafd'];
 const CONDO = ['#f1ede4', '#e9eef2', '#f3e9dc', '#dfe7ec', '#f5f0e6'];
@@ -81,40 +82,39 @@ export function buildWorld(course, track, opts) {
   for (const [x, z] of course.path) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, ext = Math.max(maxX - minX, maxZ - minZ) / 2 + 700;
 
-  // ---- sky
+  // ---- sky (colours, sun, moon and stars follow the time of day: see setTime)
   const skyGeo = new THREE.SphereGeometry(3000, 32, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color('#2f86e8') }, mid: { value: new THREE.Color('#8cc8f5') }, bottom: { value: new THREE.Color('#f3e6d0') }, sun: { value: new THREE.Vector3(-0.45, 0.62, 0.64).normalize() } },
-    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sun; varying vec3 vD;
-      void main(){ float h = vD.y; vec3 c = h>0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom;
-        c = mix(bottom, c, smoothstep(-0.02, 0.12, h));
-        float s = max(dot(normalize(vD), sun), 0.0); c += vec3(1.0,0.86,0.6)*pow(s,350.0)*3.0 + vec3(1.0,0.8,0.55)*pow(s,8.0)*0.25;
-        gl_FragColor = vec4(c,1.0); }`,
-  });
+  const skyUniforms = () => ({ top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, moon: { value: new THREE.Vector3(0, 1, 0) }, stars: { value: 0 }, night: { value: 0 }, sunVis: { value: 1 } });
+  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms(), vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
   const sky = new THREE.Mesh(skyGeo, skyMat); sky.renderOrder = -10; sky.frustumCulled = false;
   scene.add(sky);
   scene.fog = new THREE.Fog('#d9e6ee', 180, 1300);
 
-  // environment map from the sky (gives cars and glass real reflections)
-  const pm = new THREE.PMREMGenerator(opts.renderer);
-  const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(skyGeo, skyMat.clone()));
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9b9383' })); ground.position.y = -40; envScene.add(ground);
-  scene.environment = pm.fromScene(envScene, 0.02).texture; pm.dispose();
+  // environment map from the sky (gives cars and glass real reflections); rebuilt when the time changes
+  const envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms(), vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
+  const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(skyGeo, envMat));
+  const envGround = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9b9383' })); envGround.position.y = -40; envScene.add(envGround);
+  let envTex = null;
+  const rebuildEnv = () => {
+    const pm = new THREE.PMREMGenerator(opts.renderer);
+    const nt = pm.fromScene(envScene, 0.02).texture; pm.dispose();
+    if (envTex) envTex.dispose(); envTex = nt; scene.environment = nt;
+  };
 
   // clouds
+  const clouds = [];
   for (let i = 0; i < 26; i++) {
     const m = new THREE.SpriteMaterial({ map: T.cloudTexture(i + 3), transparent: true, depthWrite: false, fog: false, opacity: 0.95 });
     const s = new THREE.Sprite(m); const a = R() * Math.PI * 2, d = 900 + R() * 900;
     s.position.set(cx + Math.cos(a) * d, 180 + R() * 260, cz + Math.sin(a) * d); s.scale.set(380 + R() * 300, 150 + R() * 90, 1);
-    scene.add(s);
+    scene.add(s); clouds.push(m);
   }
 
   // ---- lights
   const hemi = new THREE.HemisphereLight('#cfe8ff', '#b7a588', 1.35); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff1d6', 3.2);
-  sun.position.set(-0.45, 0.62, 0.64).multiplyScalar(300);
+  const lightDir = new THREE.Vector3(-0.45, 0.62, 0.64).normalize();
+  sun.position.copy(lightDir).multiplyScalar(300);
   if (shadowsOn) {
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera; sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 10; sc.far = 800;
@@ -211,11 +211,12 @@ export function buildWorld(course, track, opts) {
     if (cls !== 'tower' && h < 40) signSpots.push({ poly, h });
   }
   const mats = {
-    shop: new THREE.MeshStandardMaterial({ map: T.facadeTexture('shop'), vertexColors: true, roughness: 0.85 }),
-    condo: new THREE.MeshStandardMaterial({ map: T.facadeTexture('condo'), vertexColors: true, roughness: 0.7 }),
-    tower: new THREE.MeshStandardMaterial({ map: T.facadeTexture('tower'), vertexColors: true, roughness: 0.12, metalness: 0.65, envMapIntensity: 1.6 }),
+    shop: new THREE.MeshStandardMaterial({ map: T.facadeSet('shop').map, emissive: '#ffffff', emissiveMap: T.facadeSet('shop').emissiveMap, emissiveIntensity: 0, vertexColors: true, roughness: 0.85 }),
+    condo: new THREE.MeshStandardMaterial({ map: T.facadeSet('condo').map, emissive: '#ffffff', emissiveMap: T.facadeSet('condo').emissiveMap, emissiveIntensity: 0, vertexColors: true, roughness: 0.7 }),
+    tower: new THREE.MeshStandardMaterial({ map: T.facadeSet('tower').map, emissive: '#ffffff', emissiveMap: T.facadeSet('tower').emissiveMap, emissiveIntensity: 0, vertexColors: true, roughness: 0.12, metalness: 0.65, envMapIntensity: 1.6 }),
     roofs: new THREE.MeshStandardMaterial({ map: T.roofTexture(), vertexColors: true, roughness: 0.95 }),
   };
+  const windowMats = [mats.shop, mats.condo, mats.tower];
   for (const k of Object.keys(groups)) {
     if (!groups[k].length) continue;
     const m = new THREE.Mesh(merge(groups[k]), mats[k]); m.castShadow = shadowsOn && k !== 'roofs'; m.receiveShadow = shadowsOn; scene.add(m);
@@ -229,14 +230,19 @@ export function buildWorld(course, track, opts) {
       const g = box.clone(); place(g, cx + Math.cos(a) * d, h / 2, cz + Math.sin(a) * d, R() * 3, w, h, w * (0.6 + R() * 0.8));
       geo.push(tint(g, ['#c9d6df', '#d8dfe4', '#bfcdd6', '#e0e3e3'][(R() * 4) | 0]));
     }
-    scene.add(new THREE.Mesh(merge(geo), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 })));
+    const ft = T.facadeSet('tower'); const fm = ft.map.clone(), fe = ft.emissiveMap.clone(); fm.repeat.set(0.05, 0.05); fe.repeat.set(0.05, 0.05);
+    const distMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2, map: fm, emissive: '#ffffff', emissiveMap: fe, emissiveIntensity: 0 });
+    // box UVs are 0..1 per face: scale them to roughly one texture tile per 26 m
+    const mg = merge(geo); const pa = mg.attributes.position.array, na = mg.attributes.normal.array, ua = mg.attributes.uv.array;
+    for (let i = 0; i < ua.length / 2; i++) { const nx = Math.abs(na[i * 3]), ny = Math.abs(na[i * 3 + 1]); ua[i * 2] = (nx > 0.5 ? pa[i * 3 + 2] : pa[i * 3]) / 26 * 20; ua[i * 2 + 1] = ny > 0.5 ? 0 : pa[i * 3 + 1] / 30 * 20; }
+    scene.add(new THREE.Mesh(mg, distMat)); windowMats.push(distMat);
   }
 
   // ---- shop signs on façades near the road (the Bangkok look)
   addSigns(scene, course, track, signSpots, R, theme);
 
   // ---- street furniture: lamps and trees
-  addStreetLife(scene, course, track, R, theme, shadowsOn);
+  const lampsNight = addStreetLife(scene, course, track, R, theme, shadowsOn);
 
   // ---- elevated skytrain
   const anim = [];
@@ -257,15 +263,40 @@ export function buildWorld(course, track, opts) {
     }
   }
 
-  return {
-    scene, sun, anim, startS, finishS,
+  // everything that glows (signs, billboards, lanterns, gantry banners) glows brighter after dark
+  const glowMats = [];
+  scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.emissiveIntensity > 0 && !windowMats.includes(m)) glowMats.push([m, m.emissiveIntensity]); });
+
+  const world = {
+    scene, sun, anim, startS, finishS, night: 0, exposure: 1.05, look: null,
+    setTime(hour, doy) {
+      const L = skyLook(hour, doy);
+      const prev = world.look; world.look = L; world.night = L.night; world.exposure = L.exp;
+      for (const u of [skyMat.uniforms, envMat.uniforms]) {
+        u.top.value.copy(L.top); u.mid.value.copy(L.mid); u.bottom.value.copy(L.bottom);
+        u.sun.value.copy(L.sunDir); u.moon.value.copy(L.moonDir); u.stars.value = L.stars; u.night.value = L.night;
+        u.sunVis.value = THREE.MathUtils.smoothstep(L.elevDeg, -3, 1);
+      }
+      envGround.material.color.set('#9b9383').multiplyScalar(0.15 + 0.85 * (1 - L.night));
+      scene.fog.color.copy(L.fog);
+      hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi;
+      sun.color.copy(L.sc); sun.intensity = L.si; lightDir.copy(L.lightDir);
+      for (const m of clouds) { m.color.copy(L.cloud); m.opacity = 0.95 - 0.45 * L.night; }
+      for (const m of windowMats) m.emissiveIntensity = 1.25 * L.night;
+      for (const [m, base] of glowMats) m.emissiveIntensity = base * (1 + 2.4 * L.night);
+      lampsNight(L.night);
+      roadMat.roughness = 0.82 - 0.3 * L.night; // a little wet-looking sheen at night
+      if (!prev || Math.abs(prev.elevDeg - L.elevDeg) > 0.75 || Math.abs(prev.night - L.night) > 0.02) rebuildEnv();
+    },
     update(t, focus) {
       waterTex.offset.set(t * 0.01, t * 0.006);
-      if (focus) { sun.position.set(focus.x - 0.45 * 300, 0.62 * 300, focus.z + 0.64 * 300); sun.target.position.set(focus.x, 0, focus.z); }
+      if (focus) { sun.position.set(focus.x + lightDir.x * 300, lightDir.y * 300, focus.z + lightDir.z * 300); sun.target.position.set(focus.x, 0, focus.z); }
       for (const a of anim) a(t);
       sky.position.set(focus ? focus.x : 0, 0, focus ? focus.z : 0);
     },
   };
+  world.setTime(opts.hour ?? 12.5, opts.doy ?? 172);
+  return world;
 }
 
 function fixWallU(g, us) {
@@ -384,7 +415,18 @@ function addStreetLife(scene, course, track, R, theme, shadowsOn) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   lamps.forEach(([x, z, ry], i) => { lampMesh.setMatrixAt(i, m4.compose(v.set(x, 0, z), q.setFromEuler(e.set(0, ry, 0)), one)); });
   lampMesh.castShadow = shadowsOn; scene.add(lampMesh);
-
+  // after dark: glowing lamp heads (camera-facing glow) and warm pools of light on the road
+  const glowPos = new Float32Array(lamps.length * 3), poolG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const pools = new THREE.InstancedMesh(poolG, new THREE.MeshBasicMaterial({ map: T.radialTexture('rgba(255,214,150,1)', 'rgba(255,170,80,0)'), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 }), lamps.length);
+  lamps.forEach(([x, z, ry], i) => {
+    const hx = x - Math.sin(ry) * 2.2, hz = z - Math.cos(ry) * 2.2;
+    glowPos.set([hx, 7.55, hz], i * 3);
+    pools.setMatrixAt(i, m4.compose(v.set(hx, 0.24, hz), q.identity(), new THREE.Vector3(17, 1, 17)));
+  });
+  const glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
+  const glow = new THREE.Points(glowGeo, new THREE.PointsMaterial({ map: T.radialTexture('rgba(255,236,200,1)', 'rgba(255,190,110,0)'), size: 5.5, sizeAttenuation: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.frustumCulled = false; pools.frustumCulled = false; pools.renderOrder = 2;
+  scene.add(glow, pools);
   // trees: rain trees (round crowns) in parks and on pavements, palms in the city
   const trees = [];
   const addTree = (x, z, s) => trees.push([x, z, s]);
@@ -446,6 +488,7 @@ function addStreetLife(scene, course, track, R, theme, shadowsOn) {
     }
     if (um.length) { const mm = new THREE.Mesh(merge(um), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); mm.castShadow = shadowsOn; scene.add(mm); }
   }
+  return (n) => { glow.material.opacity = n; glow.visible = pools.visible = n > 0.01; pools.material.opacity = 0.6 * n; };
 }
 
 function tukTukGeometry() {

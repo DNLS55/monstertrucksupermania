@@ -242,12 +242,13 @@ function blobTexture() {
   const gr = x.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64); _blob = new THREE.CanvasTexture(c); return _blob;
 }
-function beamTexture() {
+function beamTexture() { // canvas top = next to the kart, bottom = far ahead
   if (_beam) return _beam;
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d');
-  const gr = x.createRadialGradient(32, 128, 4, 32, 70, 70); gr.addColorStop(0, 'rgba(255,240,200,0.9)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
-  x.fillStyle = gr; x.beginPath(); x.moveTo(26, 128); x.lineTo(38, 128); x.lineTo(64, 0); x.lineTo(0, 0); x.closePath(); x.fill();
-  _beam = new THREE.CanvasTexture(c); return _beam;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+  x.filter = 'blur(10px)';
+  const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,238,200,0.95)'); gr.addColorStop(0.45, 'rgba(255,236,196,0.55)'); gr.addColorStop(1, 'rgba(255,236,196,0)');
+  x.fillStyle = gr; x.beginPath(); x.moveTo(48, 6); x.lineTo(80, 6); x.lineTo(118, 250); x.lineTo(10, 250); x.closePath(); x.fill();
+  _beam = new THREE.CanvasTexture(c); _beam.colorSpace = THREE.SRGBColorSpace; return _beam;
 }
 
 // ---------- thumbnails for the selection screen
