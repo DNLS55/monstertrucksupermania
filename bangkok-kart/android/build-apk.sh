@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds BangkokKart.apk for Google TV / Android TV with the Android SDK command-line tools only (no Gradle).
 # Needs: JDK 17+, ANDROID_HOME (or ANDROID_SDK_ROOT) with a platform (android-35) and build-tools installed.
-# Version: VERSION_CODE defaults to the number of commits (always grows), VERSION_NAME to 2.0.<code>.
+# Version: VERSION_CODE defaults to the number of commits (always grows), VERSION_NAME to 3.0.<code>.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WEB="$HERE/../web"
@@ -12,7 +12,7 @@ PLAT="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
 ANDROID_JAR="$PLAT/android.jar"
 OUT="${1:-$HERE/build}"
 VC="${VERSION_CODE:-$(git -C "$HERE" rev-list --count HEAD)}"
-VN="${VERSION_NAME:-2.0.$VC}"
+VN="${VERSION_NAME:-3.0.$VC}"
 rm -rf "$OUT" && mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/assets"
 echo "Bangkok Kart $VN ($VC) with $(basename "$BT") and $(basename "$PLAT")"
 
