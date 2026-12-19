@@ -13,11 +13,24 @@ import { resolveHour } from './sky.js';
 import { logoSVG } from './logo.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
 import { openCropper } from './cropper.js';
+import { PLACES } from './places.js';
 
 const COURSES = [ // every course is a circuit round real Bangkok streets (OpenStreetMap)
   'lumpini', 'siam', 'chatuchak', 'sukhumvit', 'silom', 'silomsathorn', 'yaowarat', 'charoenkrung', 'grandpalace', 'ratchadamnoen',
 ].map((id) => ({ id, kind: 'Circuit' }));
 const PCOL = ['#e63946', '#1d7bf2', '#2bb673', '#ffb703'];
+// Grand Prix cups: a series of races; points as in Formula 1, and the most points wins the cup
+const CUPS = [
+  { id: 'royal', name: 'Royal Cup', icon: '👑', races: ['grandpalace', 'ratchadamnoen', 'yaowarat', 'charoenkrung'] },
+  { id: 'skyline', name: 'Skyline Cup', icon: '🏙️', races: ['silomsathorn', 'silom', 'siam', 'sukhumvit'] },
+  { id: 'weekend', name: 'Weekend Cup', icon: '🌳', races: ['lumpini', 'chatuchak', 'siam', 'yaowarat'] },
+  { id: 'tour', name: 'Grand Bangkok Tour', icon: '🏆', races: ['lumpini', 'siam', 'chatuchak', 'sukhumvit', 'silom', 'silomsathorn', 'yaowarat', 'charoenkrung', 'grandpalace', 'ratchadamnoen'] },
+];
+const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+let gp = null; // {cup, i, points: Map(charId -> {char, pts, last}), humans}
+let pendingCup = null; // the cup chosen before the join screen (null = single race)
+let selCup = 0;
+let placeCredits = {};
 
 const $ = (s) => document.querySelector(s);
 const ui = $('#ui'), loading = $('#loading');
@@ -69,7 +82,8 @@ async function getWorld(id) {
   // drop the old world first so the frame loop cannot draw (and re-upload) it while the new one is built
   if (worldCache) { const old = worldCache; worldCache = null; disposeScene(old.world.scene); old.world.dispose(); }
   const course = courseData[id];
-  loading.querySelector('.name').textContent = course.name; loading.querySelector('.th').textContent = course.th; loading.classList.add('on');
+  const intro = loading.classList.contains('place'); // the race intro is already showing
+  if (!intro) { loading.querySelector('.name').textContent = course.name; loading.querySelector('.th').textContent = course.th; loading.classList.add('on'); }
   await new Promise((r) => setTimeout(r, 60));
   const track = new Track(course);
   const { hour, doy } = resolveHour(settings.time);
@@ -79,7 +93,7 @@ async function getWorld(id) {
   worldCache = { id, quality: quality(), world, track, course };
   // compile shaders before the first frame
   const cam = new THREE.PerspectiveCamera(70, W / H, 0.5, 4000); renderer.compile(world.scene, cam);
-  loading.classList.remove('on');
+  if (!intro) loading.classList.remove('on');
   return worldCache;
 }
 function disposeScene(scene) {
@@ -119,6 +133,29 @@ function listScreen(title, items, opts = {}) {
   };
 }
 
+// ---------- race intro: a photo of the real place, a little about it, and what is on the track
+function showPlace(id) {
+  const c = courseData[id], P = PLACES[id] || { about: '', track: [] }, cr = placeCredits[id];
+  const laps = settings.laps === 'auto' ? Math.max(1, Math.min(3, Math.round(3200 / c.length))) : settings.laps;
+  const lapInfo = `${laps} ${laps === 1 ? 'lap' : 'laps'} · ${(c.length / 1000).toFixed(1)} km`;
+  const q = (s) => loading.querySelector(s);
+  q('.kicker').textContent = gp ? `${gp.cup.icon} ${gp.cup.name} · Race ${gp.i + 1} of ${gp.cup.races.length} · ${lapInfo}` : `🏁 Single race · ${lapInfo}`;
+  q('.name').textContent = c.name; q('.th').textContent = c.th; q('.about').textContent = P.about;
+  q('.track').innerHTML = P.track.map((t) => `<li>${esc(t)}</li>`).join('');
+  q('.credit').textContent = cr ? `Photo: ${cr.author} · ${cr.licence} · Wikimedia Commons · colours adapted · Map data © OpenStreetMap contributors` : 'Map data © OpenStreetMap contributors';
+  q('.tip').textContent = 'Building real Bangkok streets…';
+  const bg = q('.bg'); bg.style.backgroundImage = `url(img/places/${id}.jpg)`;
+  loading.classList.add('on', 'place');
+  for (const el of [bg, q('.card')]) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+  showPlace.at = performance.now();
+}
+async function endPlace(minMs = 5200) {
+  loading.querySelector('.tip').textContent = 'Ready – start your engines!';
+  const wait = minMs - (performance.now() - (showPlace.at || 0));
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  loading.classList.remove('on', 'place');
+}
+
 const SCREENS = {
   // in-game dialogs: confirm() and prompt() are blocked in the TV WebView and in embedded viewers
   confirmRemove(c) {
@@ -152,7 +189,8 @@ const SCREENS = {
   },
   main() {
     const items = [
-      { label: '🏁 Race', ok: () => show('course') },
+      { label: '🏆 Grand Prix', ok: () => show('cups') },
+      { label: '🏁 Single race', ok: () => { pendingCup = null; show('course'); } },
       { label: '👨‍👩‍👦 Family racers', ok: () => show('family') },
       { label: '🎮 Controllers', ok: () => show('controllers') },
       { label: '⚙️ Settings', ok: () => show('settings') },
@@ -211,6 +249,10 @@ const SCREENS = {
       { label: 'Done', ok: () => show('main') },
     ], { back: () => show('main'), hint: '▲▼ choose · ◀▶ change · BACK return' });
   },
+  cups() {
+    const items = CUPS.map((c, k) => ({ label: `${c.icon} ${c.name} <span class="cupinfo">${c.races.length} races · ${c.races.map((r) => courseData[r].name).join(' · ')}</span>`, ok: () => { selCup = k; pendingCup = c; show('join'); } }));
+    return listScreen('Grand Prix', items, { index: selCup, cls: 'cups', back: () => show('main'), before: '<p class="small">Points for every race, as in Formula 1: 25 for a win, then 18, 15, 12, 10, 8, 6, 4, 2 and 1. Most points after the last race wins the cup!</p>' });
+  },
   course() {
     const render = () => {
       html(`<div class="panel wide"><h2>Choose a Bangkok route</h2><div class="courses">${COURSES.map((c, k) => {
@@ -267,7 +309,7 @@ const SCREENS = {
         let p = players.find((q) => q.ctrl === ctrl);
         if (!p) {
           if (n.ok && players.length < 4) { let cur = 0; while (players.some((q) => q.cursor === cur)) cur++; players.push({ ctrl, cursor: cur, stage: 'char' }); sfx('ok'); render(); }
-          else if (n.back && !players.length) { show('course'); }
+          else if (n.back && !players.length) { show(pendingCup ? 'cups' : 'course'); }
           return;
         }
         if (p.stage === 'char') {
@@ -277,7 +319,7 @@ const SCREENS = {
           if (n.up) p.cursor = Math.max(0, p.cursor - cols); if (n.down) p.cursor = Math.min(roster.length - 1, p.cursor + cols);
           if (before !== p.cursor) { sfx('menu'); render(); }
           if (n.ok && !players.some((q) => q !== p && q.stage !== 'char' && q.cursor === p.cursor)) { p.stage = 'veh'; p.veh = roster[p.cursor].vehicle || 'kart'; sfx('ok'); render(); return; }
-          if (n.back) { players.splice(players.indexOf(p), 1); sfx('back'); if (!players.length) show('course'); else render(); }
+          if (n.back) { players.splice(players.indexOf(p), 1); sfx('back'); if (!players.length) show(pendingCup ? 'cups' : 'course'); else render(); }
         } else if (p.stage === 'veh') {
           const i = Math.max(0, VEHICLE_IDS.indexOf(p.veh));
           if (n.left || n.up) { p.veh = VEHICLE_IDS[(i + VEHICLE_IDS.length - 1) % VEHICLE_IDS.length]; sfx('menu'); render(); }
@@ -285,7 +327,7 @@ const SCREENS = {
           if (n.ok) { p.stage = 'ready'; const ch = roster[p.cursor]; ch.vehicle = p.veh; store.set('veh.' + ch.id, p.veh); sfx('ok'); render(); return; }
           if (n.back) { p.stage = 'char'; sfx('back'); render(); }
         } else {
-          if (n.ok && players.every((q) => q.stage === 'ready')) { sfx('go'); startRace(COURSES[selCourse].id, players.map((q) => ({ controller: q.ctrl, char: roster[q.cursor], vehicle: q.veh }))); return; }
+          if (n.ok && players.every((q) => q.stage === 'ready')) { sfx('go'); beginRaces(players.map((q) => ({ controller: q.ctrl, char: roster[q.cursor], vehicle: q.veh }))); return; }
           if (n.back) { p.stage = 'veh'; sfx('back'); render(); }
         }
       },
@@ -301,16 +343,86 @@ const SCREENS = {
   },
   results() {
     const res = race.results();
-    const rows = res.map((k) => `<div class="res ${k.human ? 'me' : ''}" style="--c:${k.char.color}"><span class="rp">${k.place}</span><img src="${k.char.face.toDataURL()}"><span class="rn">${esc(k.char.name)}${k.human ? ` <i>P${k.player + 1}</i>` : ''}</span><span class="rt">${k.finished ? fmtTime(k.finishTime - race.goT) : '—'}</span></div>`).join('');
     const humans = race.humans.map((h) => ({ controller: h.controller, char: h.char, vehicle: h.m.vehicle }));
-    const next = (selCourse + 1) % COURSES.length;
-    return listScreen('Results', [
-      { label: '🔁 Race again', ok: () => startRace(worldCache.id, humans) },
-      { label: `➡️ Next: ${courseData[COURSES[next].id].name}`, ok: () => { selCourse = next; startRace(COURSES[next].id, humans); } },
-      { label: '🏠 Menu', ok: () => endRace() },
-    ], { before: `<div class="results">${rows}</div>`, cls: 'resultsPanel', back: () => endRace() });
+    if (gp) { // add this race's points, then show the race and the standings so far
+      if (!gp.scored) { gp.scored = true; res.forEach((k, i) => { const e = gp.points.get(k.char.id) || { char: k.char, pts: 0, human: k.human, player: k.player }; e.last = POINTS[i] || 0; e.pts += e.last; gp.points.set(k.char.id, e); }); }
+      const rows = res.map((k) => `<div class="res ${k.human ? 'me' : ''}" style="--c:${k.char.color}"><span class="rp">${k.place}</span><img src="${k.char.face.toDataURL()}"><span class="rn">${esc(k.char.name)}${k.human ? ` <i>P${k.player + 1}</i>` : ''}</span><span class="rt">+${POINTS[k.place - 1] || 0}</span></div>`).join('');
+      const table = standings().map((e, i) => `<div class="res ${e.human ? 'me' : ''}" style="--c:${e.char.color}"><span class="rp">${i + 1}</span><img src="${e.char.face.toDataURL()}"><span class="rn">${esc(e.char.name)}</span><span class="rt">${e.pts} pts</span></div>`).join('');
+      const last = gp.i >= gp.cup.races.length - 1;
+      const nextId = last ? null : gp.cup.races[gp.i + 1];
+      return listScreen(`${gp.cup.icon} ${gp.cup.name} – race ${gp.i + 1} of ${gp.cup.races.length}`, [
+        last ? { label: '🏆 And the winner is…', ok: () => show('champion') } : { label: `➡️ Next race: ${courseData[nextId].name}`, ok: () => { gp.i++; gp.scored = false; startRace(nextId, gp.humans); } },
+        { label: '🏠 Leave the Grand Prix', ok: () => { gp = null; endRace(); } },
+      ], { before: `<div class="gpres"><div><h3>This race</h3><div class="results one">${rows}</div></div><div><h3>Standings</h3><div class="results one">${table}</div></div></div>`, cls: 'resultsPanel', back: () => {} });
+    }
+    return SCREENS.champion({ single: true, humans });
   },
+  champion(arg = {}) { // the celebration: podium with the photos, confetti and a fanfare
+    const single = !!arg.single;
+    const top = single ? race.results().slice(0, 3).map((k) => ({ char: k.char, human: k.human, player: k.player, txt: k.finished ? fmtTime(k.finishTime - race.goT) : '' }))
+      : standings().slice(0, 3).map((e) => ({ char: e.char, human: e.human, player: e.player, txt: `${e.pts} points` }));
+    const w = top[0];
+    const title = single ? `${esc(courseData[worldCache.id].name)} – winner!` : `${gp.cup.icon} ${esc(gp.cup.name)} champion!`;
+    const step = (e, place) => e ? `<div class="step p${place}" style="--c:${e.char.color}"><img src="${e.char.face.toDataURL()}"><div class="pn">${esc(e.char.name)}${e.human ? ` <i>P${e.player + 1}</i>` : ''}</div><div class="pt">${e.txt}</div><div class="block">${place}</div></div>` : '';
+    const cheer = w.human ? `Congratulations, ${esc(w.char.name)}!` : `${esc(w.char.name)} takes the ${single ? 'win' : 'cup'}!`;
+    const humans = single ? arg.humans : gp.humans, cup = gp && gp.cup;
+    music(settings.music, 'menu'); sfx('fanfare');
+    const items = single
+      ? [{ label: '🔁 Race again', ok: () => startRace(worldCache.id, humans) }, { label: '🏠 Menu', ok: () => endRace() }]
+      : [{ label: '🔁 Play this cup again', ok: () => startGP(cup, humans) }, { label: '🏠 Menu', ok: () => { gp = null; endRace(); } }];
+    const scr = listScreen(title, items, { cls: 'champion', before: `<p class="cheer">${cheer}</p><div class="podium">${step(top[1], 2)}${step(top[0], 1)}${step(top[2], 3)}</div>`, back: () => { gp = null; endRace(); } });
+    confetti(); if (!single) gp.done = true;
+    return scr;
+  },
+
 };
+
+function standings() { return [...gp.points.values()].sort((a, b) => b.pts - a.pts || (b.last - a.last)); }
+function beginRaces(humans) { if (pendingCup) startGP(pendingCup, humans); else { gp = null; startRace(COURSES[selCourse].id, humans); } }
+function startGP(cup, humans) { gp = { cup, i: 0, points: new Map(), humans, scored: false }; startRace(cup.races[0], humans); }
+function confetti() {
+  const box = document.createElement('div'); box.className = 'confetti'; const cols = ['#ffd23f', '#ff2a6d', '#05d9e8', '#2bb673', '#ffffff', '#a020f0'];
+  for (let i = 0; i < 90; i++) { const d = document.createElement('i'); d.style.left = Math.random() * 100 + 'vw'; d.style.background = cols[i % cols.length]; d.style.animationDelay = (Math.random() * 2.5) + 's'; d.style.animationDuration = (2.8 + Math.random() * 2.5) + 's'; d.style.transform = `rotate(${Math.random() * 360}deg)`; box.appendChild(d); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 9000);
+}
+
+// ---------- live standings tower (right-hand side, like the F1 timing graphic): rows slide when places change
+const tower = { el: null, rows: new Map(), t: 0 };
+function buildTower() {
+  removeTower();
+  const el = document.createElement('div'); el.id = 'tower'; el.className = race.humans.length > 1 ? 'split' : '';
+  el.innerHTML = `<div class="th">${race.track.closed ? 'LAP' : ''} <b></b></div>`;
+  for (const k of race.karts) {
+    const r = document.createElement('div'); r.className = 'tw' + (k.human ? ' me' : ''); r.style.setProperty('--c', k.char.color);
+    r.innerHTML = `<b class="p"></b><img src="${k.char.face.toDataURL()}"><span class="n">${esc(k.char.name)}</span><span class="g"></span>`;
+    el.appendChild(r); tower.rows.set(k, { r, place: 0, p: r.querySelector('.p'), g: r.querySelector('.g'), cls: '' });
+  }
+  document.body.appendChild(el); tower.el = el;
+}
+function removeTower() { if (tower.el) tower.el.remove(); tower.el = null; tower.h = 0; tower.rows.clear(); hud.rightInset = 0; }
+function updateTower(dt) {
+  if (!tower.el) return;
+  const row = tower.el.querySelector('.tw'), rh = row.offsetHeight + 3;
+  if (!tower.h) { tower.h = row.offsetTop + rh * race.karts.length; tower.el.style.height = tower.h + 'px'; } // rows are absolute: give the box its full height
+  hud.rightInset = tower.el.offsetWidth + 16;
+  const lead = race.karts.find((k) => k.place === 1);
+  tower.el.querySelector('.th b').textContent = race.track.closed ? `${Math.min(race.laps, Math.max(1, lead.lap + 1))}/${race.laps}` : '';
+  tower.t -= dt; const gaps = tower.t <= 0; if (gaps) tower.t = 0.25;
+  const speed = Math.max(8, (lead.progress + race.track.length) / Math.max(1, race.t - race.goT)); // the leader's average speed, m/s
+  for (const [k, o] of tower.rows) {
+    if (o.place !== k.place) {
+      if (o.place && race.state === 'race') { o.r.classList.remove('up', 'down'); void o.r.offsetWidth; o.r.classList.add(k.place < o.place ? 'up' : 'down'); }
+      o.place = k.place; o.p.textContent = k.place; o.r.style.transform = `translateY(${(k.place - 1) * rh}px)`;
+    }
+    if (gaps) {
+      let g = '';
+      if (k.place === 1) g = k.finished ? 'WINNER' : race.state === 'race' ? 'Leader' : '';
+      else if (k.finished && lead.finished) g = '+' + (k.finishTime - lead.finishTime).toFixed(1) + 's';
+      else if (race.state === 'race') { const d = lead.progress - k.progress; g = d > race.track.length * 0.98 ? '+1 lap' : '+' + (d / speed).toFixed(1) + 's'; }
+      if (g !== o.gtxt) { o.gtxt = g; o.g.textContent = g; }
+    }
+  }
+}
 
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -385,15 +497,20 @@ function familyBrowser() {
 
 // ---------- race
 async function startRace(id, humans) {
-  hideUI(); screen = null;
+  hideUI(); screen = null; removeTower();
   if (race) { race.dispose(); race = null; }
+  mode = 'menu'; views = [];
+  showPlace(id);
   const wc = await getWorld(id);
+  await endPlace();
   race = new Race({ course: wc.course, track: wc.track, world: wc.world, roster, humans, settings });
   mode = 'race';
   views = layoutViews(race.humans);
+  buildTower();
   initAudio(); setEngines(race.humans.length, race.humans.map((h) => vehicleById(h.m.vehicle).sound)); music(settings.music, 'race');
 }
 function endRace() {
+  removeTower(); gp = null;
   if (race) { race.dispose(); race = null; }
   setEngines(0); mode = 'menu'; views = []; show('main'); music(settings.music);
 }
@@ -402,6 +519,7 @@ function layoutViews(humans) {
   const rects = n === 1 ? [[0, 0, 1, 1]] : n === 2 ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
   return humans.map((k, i) => {
     const cam = new THREE.PerspectiveCamera(70, 1, 0.3, 3500);
+    cam.layers.enableAll(); cam.layers.disable(1 + k.idx); // the player's own photo tag would block the view
     const v = { kart: k, rect: rects[i], cam, camPos: new THREE.Vector3(), look: new THREE.Vector3(), init: false, fov: 70 };
     return v;
   });
@@ -450,7 +568,7 @@ function handleRaceEvents() {
 
 // ---------- main loop
 let last = performance.now(), frameAvg = 16, adaptT = 0;
-const attractCam = new THREE.PerspectiveCamera(60, 1, 1, 4000);
+const attractCam = new THREE.PerspectiveCamera(60, 1, 1, 4000); attractCam.layers.enableAll();
 function frame(now) {
   requestAnimationFrame(frame);
   if (worldCache) { applyTime(worldCache.world, false); renderer.toneMappingExposure = worldCache.world.exposure; }
@@ -477,7 +595,7 @@ function frame(now) {
       while (race.acc >= 1 / 120 && steps < 12) { race.update(1 / 120, inputs); race.acc -= 1 / 120; steps++; inputs.forEach((i) => { i.driftPressed = false; i.item = false; }); }
       handleRaceEvents();
       race.humans.forEach((h, i) => engine(i, h.speed, h.boost > 0 || h.turbo > 0 || h.chilli > 0, race.state !== 'done'));
-      if (race.state === 'done' && !screen) show('results');
+      if (race.state === 'done' && !screen) { removeTower(); show('results'); }
     }
     const wc = worldCache;
     wc.world.update(race.t, race.humans[0].pos);
@@ -496,7 +614,7 @@ function frame(now) {
       attractCam.aspect = w / h; attractCam.updateProjectionMatrix(); attractCam.position.set(lead.pos.x + 40, 60, lead.pos.z + 40); attractCam.lookAt(lead.pos.x, 0, lead.pos.z);
       renderer.setViewport(x, 0, w, h); renderer.setScissor(x, 0, w, h); renderer.render(wc.world.scene, attractCam);
     }
-    hud.draw(race, px, dt);
+    hud.draw(race, px, dt); updateTower(dt);
   } else if (worldCache) {
     // attract mode: fly over the current course
     const wc = worldCache, tr = wc.track; attract.s += dt * 18;
@@ -523,10 +641,12 @@ function frame(now) {
 (async function boot() {
   loading.classList.add('on'); loading.querySelector('.name').textContent = 'Bangkok Kart';
   await loadCourses();
+  placeCredits = await fetch('img/places/credits.json').then((r) => r.json()).catch(() => ({}));
   roster = await buildRoster();
   await getWorld(menuCourse);
   show('title');
   requestAnimationFrame(frame);
   // test hooks
-  window.__game = { startRace: (id, n = 1, vehs = []) => { const cs = input.list(); startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i], vehicle: vehs[i] }))); }, roster: () => roster, renderer, get race() { return race; }, show, settings, input };
+  window.__game = { startRace: (id, n = 1, vehs = []) => { const cs = input.list(); gp = null; startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i], vehicle: vehs[i] }))); },
+    startGP: (cupId, n = 1) => { const cs = input.list(); startGP(CUPS.find((c) => c.id === cupId), Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i] }))); }, get gp() { return gp; }, CUPS, roster: () => roster, renderer, get race() { return race; }, show, settings, input };
 })();

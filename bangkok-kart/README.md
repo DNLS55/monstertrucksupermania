@@ -155,4 +155,15 @@ Then open <http://localhost:8811/>. In the browser, family photos are added from
 - three.js – MIT licence (`web/vendor/three-LICENSE.txt`).
 - qrcode-generator by Kazuhiko Arase – MIT licence (header of `web/vendor/qrcode.mjs`).
 - Map data – © OpenStreetMap contributors, ODbL.
+- Location photos on the loading screens (`web/img/places/`) – from Wikimedia Commons, cropped and colour-graded for the game. Each adapted photo keeps its original licence (the CC BY-SA ones are shared under the same CC BY-SA licence):
+  - lumpini: “Bangkok - 49531280958.jpg” by Sergei Gussev, CC BY 2.0 – https://commons.wikimedia.org/wiki/File:Bangkok_-_49531280958.jpg
+  - siam: “Siam Paragon 06.23.jpg” by Supanut Arunoprayote, CC BY 4.0 – https://commons.wikimedia.org/wiki/File:Siam_Paragon_06.23.jpg
+  - silomsathorn: “Bangrak Chaophya River.jpg” by Chainwit, CC BY-SA 4.0 – https://commons.wikimedia.org/wiki/File:Bangrak_Chaophya_River.jpg
+  - yaowarat: “Yaowarat at night (32455695783).jpg” by Ninara from Helsinki, Finland, CC BY 2.0 – https://commons.wikimedia.org/wiki/File:Yaowarat_at_night_(32455695783).jpg
+  - chatuchak: “Chatuchak Weekend Market Soi.jpg” by JJ Harrison (https://www.jjharrison.com.au/), CC BY-SA 3.0 – https://commons.wikimedia.org/wiki/File:Chatuchak_Weekend_Market_Soi.jpg
+  - sukhumvit: “View from hotel window on Sukhumvit Road in Bangkok (14826596614).jpg” by cloud.shepherd, CC BY 2.0 – https://commons.wikimedia.org/wiki/File:View_from_hotel_window_on_Sukhumvit_Road_in_Bangkok_(14826596614).jpg
+  - silom: “Bangkok skytrain sunset.jpg” by User:Diliff, CC BY-SA 3.0 – https://commons.wikimedia.org/wiki/File:Bangkok_skytrain_sunset.jpg
+  - charoenkrung: “View of inner Bangkok (I).jpg” by Supanut Arunoprayote, CC BY 4.0 – https://commons.wikimedia.org/wiki/File:View_of_inner_Bangkok_(I).jpg
+  - grandpalace: “Grand Palace Bangkok, Thailand.jpg” by Andy Marchand, CC BY-SA 3.0 – https://commons.wikimedia.org/wiki/File:Grand_Palace_Bangkok,_Thailand.jpg
+  - ratchadamnoen: “010-Democracy Monument.jpg” by Nawit science, CC BY-SA 4.0 – https://commons.wikimedia.org/wiki/File:010-Democracy_Monument.jpg
 - Fonts: Titan One (logo and headings) and Baloo 2 (text), both under the SIL Open Font License 1.1 (`web/fonts/OFL-*.txt`).

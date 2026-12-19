@@ -27,6 +27,7 @@ export class Race {
       const kart = new Kart(ch, buildKartModel(ch, veh), { maxSpeed });
       kart.m.beam.material.opacity = (world.night || 0) * 0.45; kart.m.beam.visible = (world.night || 0) > 0.02;
       this.scene.add(kart.m.root);
+      kart.idx = k; addPhotoTag(kart, k);
       if (k < humans.length) { kart.human = true; kart.player = k; kart.controller = humans[k].controller; kart.assist = settings.kidMode || humans[k].controller.kind === 'remote'; }
       else {
         const diff = { easy: 0.86, normal: 0.95, fast: 1.0 }[settings.speed] || 0.95;
@@ -378,4 +379,24 @@ function durianMesh() {
   for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); const sp = (i % 3 === 0) ? 1.35 : 1; v.multiplyScalar(sp); p.setXYZ(i, v.x, v.y * 1.2, v.z); }
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#9bb33c', roughness: 0.7, flatShading: true })); m.castShadow = true; return m;
+}
+
+// A see-through photo of the real racer floating above each kart, so everyone can tell who is who.
+// Each tag sits on its own layer (1 + kart index), so a player's own camera can leave out their own tag.
+const _box = new THREE.Box3(), _tv = new THREE.Vector3();
+function addPhotoTag(kart, k) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 300; const g = c.getContext('2d');
+  g.drawImage(kart.char.face, 0, 0, 256, 256);
+  g.fillStyle = kart.char.color; g.beginPath(); g.moveTo(104, 250); g.lineTo(152, 250); g.lineTo(128, 292); g.closePath(); g.fill();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+  tag.center.set(0.5, 0); tag.renderOrder = 4; tag.layers.set(1 + k);
+  _box.setFromObject(kart.m.root); const top = Math.max(1.6, _box.max.y - kart.m.root.position.y) + 0.35;
+  const sc = kart.m.root.scale.x || 1; tag.position.y = top / sc;
+  const base = 1.25 / sc;
+  // keep it readable from far away: grow a little with distance from whichever camera is drawing
+  tag.onBeforeRender = (r, sc2, cam) => { const d = cam.position.distanceTo(tag.getWorldPosition(_tv)); const f = base * Math.min(2.6, Math.max(1, d / 16)); tag.scale.set(f, f * 300 / 256, 1);
+    tag.material.opacity = 0.85 * Math.min(1, Math.max(0, (d - 7) / 6)); }; // fade out right next to the camera
+  tag.scale.set(base, base * 300 / 256, 1);
+  kart.m.root.add(tag); kart.m.tag = tag;
 }

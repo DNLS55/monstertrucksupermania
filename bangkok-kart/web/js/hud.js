@@ -96,9 +96,10 @@ export class HUD {
     else { const left = Math.max(0, race.finishS - k.s); lapTxt = left > 950 ? `${(left / 1000).toFixed(1)} km` : `${Math.round(left / 10) * 10} m`; }
     outlined(g, lapTxt, fx + 60 * s, by + 22 * s, 26 * s, '#ffd23f', '#1b1b2f', 'left');
     // place
+    const ri = x + w >= this.w - 2 ? (this.rightInset || 0) : 0; // leave room for the standings tower
     const pl = k.place; const pc = pl === 1 ? '#ffd23f' : pl === 2 ? '#e0e6ef' : pl === 3 ? '#ffae6b' : '#ffffff';
-    outlined(g, String(pl), x + w - pad - 70 * s, y + h - pad - 58 * s, 118 * s, pc);
-    outlined(g, ORD(pl).slice(-2), x + w - pad - 18 * s, y + h - pad - 86 * s, 40 * s, pc);
+    outlined(g, String(pl), x + w - ri - pad - 70 * s, y + h - pad - 58 * s, 118 * s, pc);
+    outlined(g, ORD(pl).slice(-2), x + w - ri - pad - 18 * s, y + h - pad - 86 * s, 40 * s, pc);
     // timer (single player)
     if (race.humans.length === 1 && race.state !== 'countdown') {
       const tt = k.finished ? k.finishTime - race.goT : race.t - race.goT;

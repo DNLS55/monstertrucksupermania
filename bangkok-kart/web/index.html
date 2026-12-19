@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Bangkok Kart</title>
-<meta name="claude:search" content="A 3D kart racing game on real Bangkok streets: Lumpini Park, Siam Square and Chatuchak Market circuits, and Sukhumvit, Silom and Yaowarat sprints. Race cartoon animal mascots or your own family photo racers with drifting, boosts and items, alone or in split-screen with up to four players on keyboard or gamepads.">
+<meta name="claude:search" content="A 3D kart racing game on ten real Bangkok circuits, from Lumpini Park and Siam to Chinatown and the Grand Palace. Race cartoon mascots or your own family photo racers in single races or Grand Prix cups, with drifting, Chilli Super Boosts and Durian Stink Attacks, alone or in split-screen with up to four players.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" type="image/png" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
@@ -15,7 +15,10 @@
 <canvas id="game"></canvas>
 <canvas id="hud"></canvas>
 <div id="ui"></div>
-<div id="loading"><div class="spinner"></div><div class="name"></div><div class="th"></div><div class="tip">Building real Bangkok streets…</div></div>
+<div id="loading"><div class="bg"></div>
+  <div class="card"><div class="kicker"></div><div class="name"></div><div class="th"></div><p class="about"></p><ul class="track"></ul></div>
+  <div class="status"><div class="spinner"></div><div class="tip">Building real Bangkok streets…</div></div>
+  <div class="credit"></div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

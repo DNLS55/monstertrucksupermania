@@ -130,6 +130,14 @@ export function sfx(type, n) {
     case 'lap': [784, 988, 1175].forEach((f, i) => shine(tone(f, t + i * 0.1, 0.22, 'square', 0.09))); break;
     case 'finalLap': [659, 784, 988, 1319].forEach((f, i) => shine(tone(f, t + i * 0.12, 0.3, 'sawtooth', 0.09))); break;
     case 'finish': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => shine(tone(f, t + i * 0.13, 0.4, 'sawtooth', 0.08))); break;
+    case 'fanfare': { // drum roll, then a brass-style victory fanfare with cymbal
+      for (let i = 0; i < 22; i++) noise(t + i * 0.045, 0.06, 0.05 + i * 0.006, 260, 'lowpass', sfxGain, 260);
+      const T0 = t + 1.05, N = [[523, 0, 0.18], [523, 0.2, 0.18], [523, 0.4, 0.18], [659, 0.6, 0.55], [523, 1.2, 0.22], [659, 1.45, 0.22], [784, 1.7, 1.2]];
+      for (const [f, d, l] of N) for (const [m, v] of [[1, 0.09], [1.5, 0.04], [2, 0.03]]) shine(tone(f * m, T0 + d, l, 'sawtooth', v), 0.5);
+      for (const f of [262, 330, 392]) tone(f, T0 + 1.7, 1.4, 'triangle', 0.08);
+      noise(T0 + 1.7, 1.6, 0.18, 6000, 'highpass', sfxGain, 3000, 0.9); noise(T0, 0.25, 0.3, 120, 'lowpass', sfxGain, 120); noise(T0 + 1.7, 0.4, 0.35, 120, 'lowpass', sfxGain, 120);
+      break;
+    }
     case 'menu': tone(660, t, 0.06, 'triangle', 0.1); break;
     case 'ok': shine(tone(880, t, 0.08, 'square', 0.07), 0.25); tone(1320, t + 0.06, 0.12, 'triangle', 0.1); break;
     case 'back': tone(440, t, 0.12, 'triangle', 0.1, sfxGain, 0.6); break;
