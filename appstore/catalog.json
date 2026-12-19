@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-19T16:08:04Z",
+  "updated": "2026-12-19T17:02:48Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -9,12 +9,12 @@
       "summary": "Kart racing round ten real Bangkok circuits with the family as 3D drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom, Silom–Sathorn, Yaowarat, Charoen Krung, the Grand Palace and Ratchadamnoen. Up to 4 players.",
       "banner": "art/th.family.bangkokkart.png",
       "apk": "apks/th.family.bangkokkart.apk",
-      "versionCode": 21,
-      "versionName": "3.0.21",
-      "sha256": "92f5d52ddfb9543264a03f93647be9a376266724a082f0646d5bf47a2db77d47",
-      "size": 10764388,
-      "changes": "Real Bangkok landmarks: Mahanakhon, State Tower, ICONSIAM, the Grand Palace and Wat Phra Kaew, Wat Pho, Democracy Monument, Golden Mount and more. 7-Elevens on the streets. Evening aerobics and monitor lizards in Lumpini. Chilli Super Boost and Durian Stink Attack. Every track is now a circuit. Smoother sound.",
-      "source": "4362664efeb2a5c2ee851ac596a1e8eb8d8b4e01d7a2eb97a6dab81d6043e34b",
+      "versionCode": 24,
+      "versionName": "3.0.24",
+      "sha256": "626952adb54831715ed41b2627695ffbe0c505cc6662a97ab892b1ec6781e5c0",
+      "size": 12366883,
+      "changes": "Grand Prix cups with points and a champion podium. Live F1-style standings on the right. Photo tags above every kart so you can see who is who. New race intros with real photos of each Bangkok location.",
+      "source": "844cc10289a0605ef1d226e2d2adb8f001a6d1e04e7777ed7d67e593bc56d160",
       "published": "2026-12-19"
     },
     {
