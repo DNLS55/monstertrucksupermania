@@ -26,6 +26,9 @@ Map data © OpenStreetMap contributors, available under the Open Database Licenc
 - **One to four players**, split-screen. Empty places are filled by computer racers.
 - **Kid mode** (on by default; turn it off in Settings) and the **TV remote** both give automatic acceleration and gentle steering help, so a young child can race with just left and right.
 - **Speeds:** Easy, Normal, Fast.
+- **Rides:** after choosing a driver, each player picks a ride with ◀ ▶: go-kart, tuk-tuk, electric tuk-tuk, taxi, songthaew, motorbike taxi, elephant, horse or food cart. They differ in top speed, acceleration, handling and weight (heavy rides push light ones aside), and each has its own sound.
+- **Time of day:** by default the sky follows the real Bangkok clock and date: sunrise, midday sun, sunset, and at night stars, the moon, lit windows, street lamps, neon signs and headlights. Settings → Time of day can fix it to morning, midday, sunset or night.
+- **Music:** an original synthwave soundtrack, one song for the menus and one for racing, all synthesised in the browser.
 
 ### Controls
 
@@ -39,6 +42,10 @@ Map data © OpenStreetMap contributors, available under the Open Database Licenc
 | Pause | Start | back | P or Esc (Tab) |
 
 Hold drift through a corner: blue, orange and then purple sparks give a bigger mini-turbo when you let go.
+
+**Controllers screen** (main menu): lists the remotes, game controllers, keyboards and phones that are connected, lights each one up when you press a button, and explains how to pair PlayStation, Switch Pro and Xbox controllers.
+
+**Phones as controllers** (TV app): scan the QR code on the Controllers screen with a phone on the same Wi-Fi, turn it sideways, and it becomes a controller with a steering pad and Gas, Item and Drift buttons (up to four phones). The page is served by the TV app itself at `http://<TV address>:8765/pad`.
 
 ### Items
 
@@ -54,6 +61,16 @@ Hold drift through a corner: blue, orange and then purple sparks give a bigger m
 2. Scan the QR code with a phone on the same Wi-Fi (or type the address).
 3. Enter the PIN, pick a photo from the phone's photo library (on an iPhone this is the Photos app), drag and zoom to frame the face, type a name and pick a kart colour.
 4. The racer appears on the TV straight away and is listed first when players choose a character.
+
+### Importing a family file
+
+A family file (`.json`, format `bangkok-kart-family`) holds several racers at once: name, colour, ride and a face photo. In the browser and the Mac app use **Family racers → Import family file**. For the TV app, send it from a computer with adb (loopback, so no PIN is needed):
+
+```bash
+adb forward tcp:18765 tcp:8765 && curl --data-binary @family-racers.json http://127.0.0.1:18765/api/family
+```
+
+The TV app must be open while you send it. Racers with the same name are replaced.
 
 Photos are stored only on the TV, inside the app. They are never uploaded anywhere else, and they are not part of this repository. Uninstalling the app deletes them.
 
@@ -126,10 +143,12 @@ Then open <http://localhost:8811/>. In the browser, family photos are added from
 - `web/` – the game: plain ES modules, no build step. `js/main.js` (screens and main loop), `race.js` (rules, items, computer racers), `kart.js` (kart physics and model), `world.js` (builds the city from course data), `track.js`, `hud.js`, `input.js`, `audio.js` (all sound and music are synthesised), `roster.js` (mascots and family racers).
 - `web/courses/*.json` – course paths, building footprints and heights, parks, water and rail lines, extracted from OpenStreetMap.
 - `mac/` – a small macOS app: a window with a WebKit view and a local web server on 127.0.0.1 that serves the bundled game.
-- `android/` – a small Android TV app: a full-screen WebView, a key and gamepad bridge for the remote and controllers, and a local web server that serves the game and the phone upload page (protected by the PIN).
+- `android/` – a small Android TV app: a full-screen WebView, a key and gamepad bridge for the remote and controllers, and a local web server that serves the game, the phone upload page (protected by the PIN) and the phone controller page (a WebSocket).
+- `web/js/vehicles.js` (the rides), `sky.js` (sun position and time-of-day look), `logo.js` (the logo and icons, drawn in SVG).
 
 ## Licences
 
 - three.js – MIT licence (`web/vendor/three-LICENSE.txt`).
 - qrcode-generator by Kazuhiko Arase – MIT licence (header of `web/vendor/qrcode.mjs`).
 - Map data – © OpenStreetMap contributors, ODbL.
+- Fonts: Titan One (logo and headings) and Baloo 2 (text), both under the SIL Open Font License 1.1 (`web/fonts/OFL-*.txt`).

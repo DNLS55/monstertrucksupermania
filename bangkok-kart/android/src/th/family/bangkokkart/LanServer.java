@@ -317,6 +317,8 @@ final class LanServer {
         if (l.endsWith(".png")) return "image/png";
         if (l.endsWith(".jpg")) return "image/jpeg";
         if (l.endsWith(".svg")) return "image/svg+xml";
+        if (l.endsWith(".ttf")) return "font/ttf";
+        if (l.endsWith(".txt")) return "text/plain; charset=utf-8";
         return "application/octet-stream";
     }
 

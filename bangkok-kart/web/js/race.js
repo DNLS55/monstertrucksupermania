@@ -37,7 +37,9 @@ export class Race {
       const p = track.at(s, col * track.half * 0.42);
       kart.pos.set(p.x, 0, p.z); kart.heading = Math.atan2(p.tx, p.tz);
       kart.i = -1; const pr = track.project(p.x, p.z, -1); kart.i = pr.i; kart.s = pr.s;
-      if (track.closed) { kart.lap = -1; kart.halfDone = true; kart.progress = pr.s - track.length; }
+      // on a circuit the grid is just behind the line; use the slot's own distance, because on a
+      // bend the projection of an outside slot can land just past the line (a lap too early)
+      if (track.closed) { kart.s = ((s % track.length) + track.length) % track.length; kart.lap = -1; kart.halfDone = true; kart.progress = kart.s - track.length; }
       else kart.progress = pr.s;
       kart.syncModel(0);
       return kart;

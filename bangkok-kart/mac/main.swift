@@ -94,6 +94,8 @@ final class LocalServer {
         case "jpg", "jpeg": return "image/jpeg"
         case "svg": return "image/svg+xml"
         case "webp": return "image/webp"
+        case "ttf": return "font/ttf"
+        case "txt": return "text/plain; charset=utf-8"
         default: return "application/octet-stream"
         }
     }

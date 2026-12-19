@@ -3,6 +3,8 @@ import { isTV, store } from './platform.js';
 import { canvas } from './tex.js';
 
 import { PALETTE } from './palette.js';
+import { VEHICLE_IDS } from './vehicles.js';
+const okVeh = (v, d = 'kart') => (VEHICLE_IDS.includes(v) ? v : d);
 export { PALETTE };
 
 // Each mascot face is drawn on a 256px canvas, centred, radius ~100.
@@ -112,7 +114,7 @@ export async function importFamilyFile(data) {
   const racers = (data && data.racers) || [];
   if (isTV) { const r = await fetch('/api/family', { method: 'POST', body: JSON.stringify({ racers }) }); return r.ok ? (await r.json()).added : 0; }
   const list = store.get('family', []).filter((m) => !racers.some((r) => r.name.toLowerCase() === (m.name || '').toLowerCase()));
-  racers.forEach((r, i) => list.push({ id: Date.now().toString(36) + i, name: r.name, color: r.color, vehicle: r.vehicle, photo: r.image }));
+  racers.forEach((r, i) => list.push({ id: Date.now().toString(36) + i, name: String(r.name || 'Player').slice(0, 20), color: r.color, vehicle: okVeh(r.vehicle), photo: r.image }));
   store.set('family', list); return racers.length;
 }
 
@@ -127,8 +129,8 @@ export async function buildRoster() {
   for (const [i, m] of fam.entries()) {
     const img = await loadImage(m.photo);
     const color = m.color || PALETTE[i % PALETTE.length];
-    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), vehicle: store.get('veh.fam-' + m.id, m.vehicle || 'kart') });
+    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), vehicle: okVeh(store.get('veh.fam-' + m.id, m.vehicle)) });
   }
-  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), vehicle: store.get('veh.' + m.id, m.vehicle) });
+  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), vehicle: okVeh(store.get('veh.' + m.id, m.vehicle), m.vehicle) });
   return out;
 }

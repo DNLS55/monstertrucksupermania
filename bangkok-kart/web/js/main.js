@@ -6,10 +6,11 @@ import { buildWorld } from './world.js';
 import { Race, ITEM_NAMES } from './race.js';
 import { HUD, fmtTime, drawItemIcon } from './hud.js';
 import { Input } from './input.js';
-import { buildRoster, saveFamilyMember, deleteFamilyMember, PALETTE } from './roster.js';
+import { buildRoster, saveFamilyMember, deleteFamilyMember, importFamilyFile, PALETTE } from './roster.js';
 import { initAudio, sfx, music, setEngines, engine } from './audio.js';
 import { vehicleById, vehicleThumb, VEHICLE_IDS } from './vehicles.js';
 import { resolveHour } from './sky.js';
+import { logoSVG } from './logo.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
 import { openCropper } from './cropper.js';
 
@@ -99,6 +100,7 @@ function show(name, arg) {
 }
 
 function html(s) { ui.innerHTML = s; ui.className = 'on'; }
+function toast(msg) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
 function hideUI() { ui.className = ''; ui.innerHTML = ''; }
 
 function listScreen(title, items, opts = {}) {
@@ -142,7 +144,7 @@ const SCREENS = {
     return { nav() {} }; // keyboard goes to the text field here
   },
   title() {
-    html(`<div class="title"><div class="logo"><span class="l1">BANGKOK</span><span class="l2">KART</span><span class="th">กรุงเทพฯ คาร์ท</span></div>
+    html(`<div class="title">${logoSVG()}
       <p class="blink">${isTV ? 'Press OK to start' : 'Press Enter, or A on a gamepad, to start'}</p><p class="small">Real Bangkok streets · up to 4 players · family photo racers</p></div>`);
     const go = () => { initAudio(); music(settings.music); sfx('ok'); show('main'); };
     ui.querySelector('.title').onclick = go;
@@ -152,10 +154,47 @@ const SCREENS = {
     const items = [
       { label: '🏁 Race', ok: () => show('course') },
       { label: '👨‍👩‍👦 Family racers', ok: () => show('family') },
+      { label: '🎮 Controllers', ok: () => show('controllers') },
       { label: '⚙️ Settings', ok: () => show('settings') },
     ];
     if (isTV) items.push({ label: '⏻ Exit', ok: () => exitApp() });
     return listScreen('Bangkok Kart', items, { back: () => show('title'), cls: 'main' });
+  },
+  async controllers() {
+    const info = isTV ? (await tvInfo()) || {} : {};
+    let padUrl = ''; try { padUrl = info.url ? new URL('/pad', info.url).href : ''; } catch { }
+    const qr = padUrl ? (() => { const q = qrcode(0, 'M'); q.addData(padUrl); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); })() : '';
+    const ICON = { gamepad: '🎮', pad: '🎮', remote: '📺', keyboard: '⌨️', keys: '⌨️', phone: '📱' };
+    const list = () => {
+      const live = new Map(input.list().map((c) => [c.id, c]));
+      let devs;
+      if (isTV) {
+        let d = []; try { d = JSON.parse(window.TV.devices()).devices; } catch { }
+        devs = d.map((x) => ({ id: 'tv' + x.id, name: x.name, kind: x.kind }));
+      } else {
+        devs = input.list().map((c) => ({ id: c.id, name: c.name, kind: c.kind }));
+      }
+      return devs.map((d) => { const c = live.get(d.id); const act = c && (Object.values(c.held).some(Boolean) || Math.abs(c.lx) > 0.3 || Math.abs(c.ly) > 0.3); return { ...d, act, used: !!c }; });
+    };
+    let last = '';
+    const render = () => {
+      const devs = list();
+      const key = JSON.stringify(devs);
+      if (key === last) return; last = key;
+      html(`<div class="panel wide ctrls"><h2>Controllers</h2><div class="ctrlgrid">
+        <div><h3>Connected now</h3><div class="devs">${devs.length ? devs.map((d) => `<div class="dev ${d.act ? 'act' : ''}"><span class="ic">${ICON[d.kind] || '🎮'}</span><span class="nm">${esc(d.name)}</span><span class="kd">${d.kind === 'phone' ? 'phone' : d.kind === 'gamepad' || d.kind === 'pad' ? 'game controller' : d.kind === 'keyboard' || d.kind === 'keys' ? 'keyboard' : 'remote'}</span></div>`).join('') : '<p>No controllers found yet.</p>'}</div>
+          <p class="small">Press any button: the controller lights up here. Every controller can join a race: press OK (✕ / A) on the “Who is racing?” screen.</p></div>
+        <div class="howto"><h3>Add a controller</h3>
+          ${qr ? `<div class="phoneqr">${qr}<p><b>📱 Phone as a controller</b><br>Scan with the phone's camera (same Wi-Fi as the TV), turn it sideways and drive. Up to four phones.<br><small>${esc(padUrl)}</small></p></div>` : '<p><b>📱 Phones</b> work as controllers with the TV app.</p>'}
+          <p><b>🎮 PlayStation controller (DualSense, DualShock 4)</b><br>${isTV ? 'TV: Settings → Remotes &amp; Accessories → Pair remote or accessory.' : 'Mac: System Settings → Bluetooth.'} Then hold <b>PS</b> + <b>Create</b> (or <b>Share</b>) until the light bar flashes.</p>
+          <p><b>🎮 Nintendo Switch Pro Controller</b><br>Same menu, then hold the small sync button on top until the lights run.</p>
+          <p><b>🎮 Xbox controller</b><br>Hold the Xbox button, then the pair button on top until it flashes.</p>
+          ${isTV ? '<p><b>📺 Sony TV remote</b><br>Works already: OK joins and fires items, ◀ ▶ steer, gas is automatic.</p>' : '<p><b>⌨️ Keyboard</b><br>Player 1: arrows to drive, X = item, Space = drift, Enter = OK. Player 2: W A S D, E = item, Q = drift, F = OK.</p>'}
+        </div></div><p class="hint">BACK return</p></div>`);
+    };
+    render();
+    let t = 0;
+    return { tick(dt) { t += dt; if (t > 0.2) { t = 0; render(); } }, nav(n) { if (n.back) show('main'); } };
   },
   settings() {
     const opt = (key, vals, names) => ({
@@ -215,7 +254,7 @@ const SCREENS = {
           return `<div class="char ${taken ? 'taken' : ''}" style="--c:${c.color}"><img src="${c.face.toDataURL()}"><div class="nm">${esc(c.name)}</div><div class="pcs">${here}</div></div>`;
         }).join('')}</div>
         <div class="slots">${[0, 1, 2, 3].map(slot).join('')}</div>
-        <p class="hint">${players.length && players.every((p) => p.stage === 'ready') ? '<b class="go">Press OK to race!</b> · ' : ''}OK to join · arrows choose a driver, OK · ◀ ▶ choose a ride, OK · BACK undo</p></div>`);
+        <p class="hint">${players.length && players.every((p) => p.stage === 'ready') ? '<b class="go">Press OK to race!</b> · ' : ''}OK to join · arrows choose a driver, OK · ◀ ▶ choose a ride, OK · BACK undo${isTV ? ' · 📱 phones can join too (see Controllers)' : ''}</p></div>`);
     };
     // the controller that opened this screen joins straight away
     const opener = input.anyNav().from;
@@ -313,9 +352,23 @@ async function familyTV() {
 }
 function familyBrowser() {
   const fam = roster.filter((c) => c.family); let i = 0;
-  const items = [{ label: '➕ Add family member (photo)', ok: addMember }, ...fam.map((c) => ({ label: `<img class="mini" src="${c.face.toDataURL()}"> ${esc(c.name)} <em>(OK = remove)</em>`, ok: () => show('confirmRemove', c) })), { label: 'Done', ok: () => show('main') }];
+  const items = [{ label: '➕ Add family member (photo)', ok: addMember }, { label: '📂 Import family file (.json)', ok: importFile }, ...fam.map((c) => ({ label: `<img class="mini" src="${c.face.toDataURL()}"> ${esc(c.name)} <small>${esc(vehicleById(c.vehicle).name)}</small> <em>(OK = remove)</em>`, ok: () => show('confirmRemove', c) })), { label: 'Done', ok: () => show('main') }];
   const s = listScreen('Family racers', items, { back: () => show('main'), after: '<p class="small">Choose a photo from your Photos library (on a Mac the file picker shows “Photos” in the sidebar), crop the face and type the name. On the Google TV app you add photos from your phone instead.</p>' });
   return s;
+  function importFile() {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.hidden = true; document.body.appendChild(f);
+    f.onchange = async () => {
+      const file = f.files[0]; f.remove();
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (data.format !== 'bangkok-kart-family') throw new Error('not a Bangkok Kart family file');
+        const n = await importFamilyFile(data);
+        roster = await buildRoster(); show('family'); sfx('gotItem'); toast(`${n} family racers imported`);
+      } catch (e) { sfx('back'); toast('Could not import that file: ' + e.message); }
+    };
+    f.click();
+  }
   function addMember() {
     const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; document.body.appendChild(f);
     f.onchange = () => {
@@ -397,6 +450,7 @@ const attractCam = new THREE.PerspectiveCamera(60, 1, 1, 4000);
 function frame(now) {
   requestAnimationFrame(frame);
   if (worldCache) { applyTime(worldCache.world, false); renderer.toneMappingExposure = worldCache.world.exposure; }
+  if (screen && screen.tick) screen.tick(Math.min(0.1, (now - (frame.lastTick || now)) / 1000)); frame.lastTick = now;
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   frameAvg += ((now - (frame.prev || now)) - frameAvg) * 0.05; frame.prev = now;
   input.poll(dt);
