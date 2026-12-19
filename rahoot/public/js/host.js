@@ -340,7 +340,7 @@ export function savedGame() {
 }
 
 function connectSocket() {
-  const socket = window.io({ auth: { key: ctx.key }, transports: ['websocket', 'polling'] });
+  const socket = window.io({ auth: { key: ctx.key }, transports: ['websocket', 'polling'], tryAllTransports: true });
   ctx.socket = socket;
   let first = true;
   socket.on('connect', async () => {

@@ -19,6 +19,12 @@ const { startServer } = require('./index');
   const open = process.env.RAHOOT_OPEN_HOST === '1';
   let hostKey = process.env.RAHOOT_HOST_PASSWORD || null;
   let generated = false;
+  // Under Phusion Passenger (cPanel's "Setup Node.js App", used by Bluehost and similar hosts) nobody sees this
+  // console, so a password made up here could never be read: insist on one being set instead.
+  const passenger = typeof PhusionPassenger !== 'undefined' || Boolean(process.env.PASSENGER_APP_ENV);
+  if (!hostKey && !open && passenger) {
+    throw new Error('Set the environment variable RAHOOT_HOST_PASSWORD in "Setup Node.js App", then restart the app.');
+  }
   if (!hostKey && !open) {
     hostKey = crypto.randomBytes(9).toString('base64url');
     generated = true;

@@ -111,6 +111,37 @@ cd rahoot && docker build -t rahoot . && docker run -p 3456:3456 -v rahoot-data:
 Any host that runs a Node.js or Docker web service with WebSockets works (for example Render, Fly.io or Railway).
 Put it behind HTTPS and set `RAHOOT_PUBLIC_URL`.
 
+### Hosting on Bluehost (or another cPanel host)
+
+Rahoot needs a host that keeps a Node.js program running. Bluehost says its **shared** plans do not run Node.js
+apps; its **VPS** and **Dedicated** plans do. Some cPanel accounts have a **Setup Node.js App** tool (under
+*Software*); if yours has it, try the steps below. If WebSockets are blocked, Rahoot falls back to ordinary
+HTTP requests automatically, which is slower but still works.
+
+1. Download `Rahoot-web-zip` from **Actions › Rahoot Mac build › Artifacts** (or run `npm run package:web`,
+   which writes `dist/rahoot-web.zip`).
+2. In cPanel, make a subdomain such as `quiz.yourdomain.com`. Rahoot must sit at the root of a (sub)domain,
+   not in a sub-folder.
+3. In **File Manager**, make a folder such as `rahoot` in your home folder, upload `rahoot-web.zip` into it and
+   **Extract** it there.
+4. Open **Setup Node.js App › Create Application**:
+   - Node.js version: 20 or later
+   - Application root: `rahoot`
+   - Application URL: `quiz.yourdomain.com`
+   - Application startup file: `app.js`
+   - Environment variables: `RAHOOT_HOST_PASSWORD` = a password of your choice, and
+     `RAHOOT_DATA_DIR` = `/home/YOUR-CPANEL-USER/rahoot-data` (keeps quizzes safe when you upload a new version)
+5. Click **Create**, then **Run NPM Install**, then **Restart**.
+6. Open `https://quiz.yourdomain.com/host` and sign in with your password. Players go to
+   `https://quiz.yourdomain.com` and type the game PIN, or scan the QR code in the lobby.
+
+Games live in the memory of one running program, so the host must run Rahoot as a single process (the cPanel tool
+normally does). Restarting the app ends any game in progress; quizzes and results are kept.
+
+On a VPS without cPanel: install Node.js 20 or later, unzip the package, run `npm install --omit=dev`, start
+`node app.js` with the environment variables above (for example as a systemd service), and put it behind your
+web server as a reverse proxy with WebSocket upgrades allowed.
+
 ## For developers
 
 ```

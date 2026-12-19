@@ -308,7 +308,7 @@ function showMessage(title, detail) {
 // ---------- connection ----------
 
 function connect() {
-  socket = window.io({ transports: ['websocket', 'polling'] });
+  socket = window.io({ transports: ['websocket', 'polling'], tryAllTransports: true });
   socket.on('connect', async () => {
     const saved = seat.get();
     if (saved && saved.pin && saved.token) {
