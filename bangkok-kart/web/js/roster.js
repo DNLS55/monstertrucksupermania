@@ -7,14 +7,14 @@ export { PALETTE };
 
 // Each mascot face is drawn on a 256px canvas, centred, radius ~100.
 const MASCOTS = [
-  { id: 'chang', name: 'Chang', color: '#8d99ae', draw: elephant },
-  { id: 'maew', name: 'Maew', color: '#f4a261', draw: cat },
-  { id: 'ling', name: 'Ling', color: '#a0522d', draw: monkey },
-  { id: 'tukkae', name: 'Tukkae', color: '#43aa8b', draw: gecko },
-  { id: 'hanuman', name: 'Lizzy', color: '#6a994e', draw: monitor },
-  { id: 'nok', name: 'Nok', color: '#4cc9f0', draw: bird },
-  { id: 'moo', name: 'Moo', color: '#ff8fab', draw: pig },
-  { id: 'suea', name: 'Suea', color: '#f77f00', draw: tiger },
+  { id: 'chang', name: 'Chang', color: '#8d99ae', draw: elephant, vehicle: 'elephant' },
+  { id: 'maew', name: 'Maew', color: '#f4a261', draw: cat, vehicle: 'tuktuk' },
+  { id: 'ling', name: 'Ling', color: '#a0522d', draw: monkey, vehicle: 'motorbike' },
+  { id: 'tukkae', name: 'Tukkae', color: '#43aa8b', draw: gecko, vehicle: 'etuktuk' },
+  { id: 'hanuman', name: 'Lizzy', color: '#6a994e', draw: monitor, vehicle: 'cart' },
+  { id: 'nok', name: 'Nok', color: '#4cc9f0', draw: bird, vehicle: 'kart' },
+  { id: 'moo', name: 'Moo', color: '#ff8fab', draw: pig, vehicle: 'taxi' },
+  { id: 'suea', name: 'Suea', color: '#f77f00', draw: tiger, vehicle: 'horse' },
 ];
 
 function eyes(g, x1, x2, y, r = 13) {
@@ -107,6 +107,15 @@ export async function saveFamilyMember(m) { // browser mode only
   store.set('family', list);
 }
 
+/** Import a family-racers.json file (made on a Mac from Photos). TV: sent to the app's server; browser: kept in local storage. */
+export async function importFamilyFile(data) {
+  const racers = (data && data.racers) || [];
+  if (isTV) { const r = await fetch('/api/family', { method: 'POST', body: JSON.stringify({ racers }) }); return r.ok ? (await r.json()).added : 0; }
+  const list = store.get('family', []).filter((m) => !racers.some((r) => r.name.toLowerCase() === (m.name || '').toLowerCase()));
+  racers.forEach((r, i) => list.push({ id: Date.now().toString(36) + i, name: r.name, color: r.color, vehicle: r.vehicle, photo: r.image }));
+  store.set('family', list); return racers.length;
+}
+
 export async function deleteFamilyMember(id) {
   if (isTV) { await fetch('/api/players/delete', { method: 'POST', body: JSON.stringify({ id }) }); return; }
   store.set('family', store.get('family', []).filter((m) => m.id !== id));
@@ -118,8 +127,8 @@ export async function buildRoster() {
   for (const [i, m] of fam.entries()) {
     const img = await loadImage(m.photo);
     const color = m.color || PALETTE[i % PALETTE.length];
-    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color) });
+    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), vehicle: store.get('veh.fam-' + m.id, m.vehicle || 'kart') });
   }
-  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color) });
+  for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), vehicle: store.get('veh.' + m.id, m.vehicle) });
   return out;
 }

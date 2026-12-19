@@ -1,5 +1,5 @@
 // Square photo cropper (drag to move, slider/wheel/pinch to zoom). Used by the TV upload page and the browser family screen.
-export function openCropper(file, { onDone, onCancel, title = 'Move and zoom so the face fills the circle' } = {}) {
+export function openCropper(file, { onDone, onCancel, onError, title = 'Move and zoom so the face fills the circle' } = {}) {
   const wrap = document.createElement('div'); wrap.className = 'crop-wrap';
   wrap.innerHTML = `<div class="crop-box"><p class="crop-title"></p><div class="crop-stage"><canvas width="600" height="600"></canvas><div class="crop-ring"></div></div>
     <input class="crop-zoom" type="range" min="1" max="4" step="0.01" value="1.2" aria-label="Zoom">
@@ -9,7 +9,7 @@ export function openCropper(file, { onDone, onCancel, title = 'Move and zoom so 
   const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), zoom = wrap.querySelector('.crop-zoom');
   const img = new Image(); let ox = 0, oy = 0, rot = 0;
   const url = URL.createObjectURL(file);
-  img.onload = () => draw(); img.src = url;
+  img.onload = () => draw(); img.onerror = () => { close(); onError && onError(); }; img.src = url;
   function base() { const w = rot % 2 ? img.height : img.width, h = rot % 2 ? img.width : img.height; return 600 / Math.min(w, h); }
   function draw() {
     g.fillStyle = '#222'; g.fillRect(0, 0, 600, 600);

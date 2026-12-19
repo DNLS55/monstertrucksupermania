@@ -8,6 +8,7 @@ import { HUD, fmtTime, drawItemIcon } from './hud.js';
 import { Input } from './input.js';
 import { buildRoster, saveFamilyMember, deleteFamilyMember, PALETTE } from './roster.js';
 import { initAudio, sfx, music, setEngines, engine } from './audio.js';
+import { vehicleById, vehicleThumb, VEHICLE_IDS } from './vehicles.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
 import { openCropper } from './cropper.js';
 
@@ -180,42 +181,59 @@ const SCREENS = {
     };
   },
   join() {
-    const players = []; // {ctrl, cursor, locked}
-    const cols = 6;
+    const players = []; // {ctrl, cursor, stage: 'char'|'veh'|'ready', veh}
+    const cols = roster.length <= 12 ? 6 : roster.length <= 20 ? 10 : 12;
+    const bars = (st) => ['speed', 'accel', 'handling', 'weight'].map((k) => `<div class="bar"><span>${{ speed: 'Speed', accel: 'Accel', handling: 'Handling', weight: 'Weight' }[k]}</span><i style="width:${Math.round(Math.max(0.15, Math.min(1, k === 'weight' ? st[k] / 1.8 : (st[k] - 0.8) / 0.4)) * 100)}%"></i></div>`).join('');
+    const slot = (i) => {
+      const p = players[i];
+      if (!p) return `<div class="slot" style="--p:${PCOL[i]}"><b>P${i + 1}</b><br><small>press OK to join</small></div>`;
+      const ch = roster[p.cursor];
+      if (p.stage === 'char') return `<div class="slot" style="--p:${PCOL[i]}"><b>P${i + 1}</b> ${esc(ch.name)}<br><small>${esc(p.ctrl.name)} · choose a driver</small></div>`;
+      const v = vehicleById(p.veh);
+      return `<div class="slot veh ${p.stage}" style="--p:${PCOL[i]}"><div class="vtop"><b>P${i + 1}</b> ${esc(ch.name)} ${p.stage === 'ready' ? '✓' : ''}</div>
+        <div class="vpick"><span class="arr">${p.stage === 'veh' ? '◀' : ''}</span><img src="${vehicleThumb(renderer, v.id, ch.color, 192)}"><span class="arr">${p.stage === 'veh' ? '▶' : ''}</span></div>
+        <div class="vinfo"><div class="vname">${esc(v.name)}<small>${v.th}</small></div>${bars(v.stats)}</div></div>`;
+    };
     const render = () => {
       html(`<div class="panel wide join"><h2>Who is racing? <small>${courseData[COURSES[selCourse].id].name}</small></h2>
-        <div class="chars">${roster.map((c, k) => {
-          const here = players.map((p, i) => (p.cursor === k ? `<span class="pc" style="background:${PCOL[i]}">P${i + 1}${p.locked ? ' ✓' : ''}</span>` : '')).join('');
-          const taken = players.find((p) => p.locked && p.cursor === k);
+        <div class="chars" style="grid-template-columns:repeat(${cols},1fr);font-size:${cols > 6 ? 0.72 : 1}em">${roster.map((c, k) => {
+          const here = players.map((p, i) => (p.cursor === k ? `<span class="pc" style="background:${PCOL[i]}">P${i + 1}${p.stage !== 'char' ? ' ✓' : ''}</span>` : '')).join('');
+          const taken = players.find((p) => p.stage !== 'char' && p.cursor === k);
           return `<div class="char ${taken ? 'taken' : ''}" style="--c:${c.color}"><img src="${c.face.toDataURL()}"><div class="nm">${esc(c.name)}</div><div class="pcs">${here}</div></div>`;
         }).join('')}</div>
-        <div class="slots">${[0, 1, 2, 3].map((i) => { const p = players[i]; return `<div class="slot" style="--p:${PCOL[i]}">${p ? `<b>P${i + 1}</b> ${esc(roster[p.cursor].name)} ${p.locked ? '✓' : ''}<br><small>${esc(p.ctrl.name)}</small>` : `<b>P${i + 1}</b><br><small>press OK to join</small>`}</div>`; }).join('')}</div>
-        <p class="hint">${players.length && players.every((p) => p.locked) ? '<b class="go">Press OK to race!</b> · ' : ''}Each controller: OK to join · arrows choose · OK lock in · BACK undo</p></div>`);
+        <div class="slots">${[0, 1, 2, 3].map(slot).join('')}</div>
+        <p class="hint">${players.length && players.every((p) => p.stage === 'ready') ? '<b class="go">Press OK to race!</b> · ' : ''}OK to join · arrows choose a driver, OK · ◀ ▶ choose a ride, OK · BACK undo</p></div>`);
     };
     // the controller that opened this screen joins straight away
     const opener = input.anyNav().from;
-    if (opener) players.push({ ctrl: opener, cursor: 0, locked: false });
+    if (opener) players.push({ ctrl: opener, cursor: 0, stage: 'char' });
     render();
     return {
       perController: true,
       nav(n, ctrl) {
         let p = players.find((q) => q.ctrl === ctrl);
         if (!p) {
-          if (n.ok && players.length < 4) { let cur = 0; while (players.some((q) => q.cursor === cur)) cur++; players.push({ ctrl, cursor: cur, locked: false }); sfx('ok'); render(); }
+          if (n.ok && players.length < 4) { let cur = 0; while (players.some((q) => q.cursor === cur)) cur++; players.push({ ctrl, cursor: cur, stage: 'char' }); sfx('ok'); render(); }
           else if (n.back && !players.length) { show('course'); }
           return;
         }
-        if (!p.locked) {
+        if (p.stage === 'char') {
           const before = p.cursor;
           if (n.left) p.cursor = (p.cursor + roster.length - 1) % roster.length;
           if (n.right) p.cursor = (p.cursor + 1) % roster.length;
           if (n.up) p.cursor = Math.max(0, p.cursor - cols); if (n.down) p.cursor = Math.min(roster.length - 1, p.cursor + cols);
           if (before !== p.cursor) { sfx('menu'); render(); }
-          if (n.ok && !players.some((q) => q !== p && q.locked && q.cursor === p.cursor)) { p.locked = true; sfx('ok'); render(); return; }
+          if (n.ok && !players.some((q) => q !== p && q.stage !== 'char' && q.cursor === p.cursor)) { p.stage = 'veh'; p.veh = roster[p.cursor].vehicle || 'kart'; sfx('ok'); render(); return; }
           if (n.back) { players.splice(players.indexOf(p), 1); sfx('back'); if (!players.length) show('course'); else render(); }
+        } else if (p.stage === 'veh') {
+          const i = Math.max(0, VEHICLE_IDS.indexOf(p.veh));
+          if (n.left || n.up) { p.veh = VEHICLE_IDS[(i + VEHICLE_IDS.length - 1) % VEHICLE_IDS.length]; sfx('menu'); render(); }
+          if (n.right || n.down) { p.veh = VEHICLE_IDS[(i + 1) % VEHICLE_IDS.length]; sfx('menu'); render(); }
+          if (n.ok) { p.stage = 'ready'; const ch = roster[p.cursor]; ch.vehicle = p.veh; store.set('veh.' + ch.id, p.veh); sfx('ok'); render(); return; }
+          if (n.back) { p.stage = 'char'; sfx('back'); render(); }
         } else {
-          if (n.ok && players.every((q) => q.locked)) { sfx('go'); startRace(COURSES[selCourse].id, players.map((q) => ({ controller: q.ctrl, char: roster[q.cursor] }))); return; }
-          if (n.back) { p.locked = false; sfx('back'); render(); }
+          if (n.ok && players.every((q) => q.stage === 'ready')) { sfx('go'); startRace(COURSES[selCourse].id, players.map((q) => ({ controller: q.ctrl, char: roster[q.cursor], vehicle: q.veh }))); return; }
+          if (n.back) { p.stage = 'veh'; sfx('back'); render(); }
         }
       },
     };
@@ -224,14 +242,14 @@ const SCREENS = {
   pause() {
     return listScreen('Paused', [
       { label: 'Resume', ok: () => { race.paused = false; hideUI(); screen = null; } },
-      { label: 'Restart race', ok: () => startRace(worldCache.id, race.humans.map((h) => ({ controller: h.controller, char: h.char }))) },
+      { label: 'Restart race', ok: () => startRace(worldCache.id, race.humans.map((h) => ({ controller: h.controller, char: h.char, vehicle: h.m.vehicle }))) },
       { label: 'Quit to menu', ok: () => endRace() },
     ], { back: () => { race.paused = false; hideUI(); screen = null; } });
   },
   results() {
     const res = race.results();
     const rows = res.map((k) => `<div class="res ${k.human ? 'me' : ''}" style="--c:${k.char.color}"><span class="rp">${k.place}</span><img src="${k.char.face.toDataURL()}"><span class="rn">${esc(k.char.name)}${k.human ? ` <i>P${k.player + 1}</i>` : ''}</span><span class="rt">${k.finished ? fmtTime(k.finishTime - race.goT) : '—'}</span></div>`).join('');
-    const humans = race.humans.map((h) => ({ controller: h.controller, char: h.char }));
+    const humans = race.humans.map((h) => ({ controller: h.controller, char: h.char, vehicle: h.m.vehicle }));
     const next = (selCourse + 1) % COURSES.length;
     return listScreen('Results', [
       { label: '🔁 Race again', ok: () => startRace(worldCache.id, humans) },
@@ -286,10 +304,11 @@ function familyBrowser() {
   const s = listScreen('Family racers', items, { back: () => show('main'), after: '<p class="small">Choose a photo from your Photos library (on a Mac the file picker shows “Photos” in the sidebar), crop the face and type the name. On the Google TV app you add photos from your phone instead.</p>' });
   return s;
   function addMember() {
-    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; document.body.appendChild(f);
     f.onchange = () => {
-      if (!f.files[0]) return;
-      openCropper(f.files[0], {
+      const file = f.files[0]; f.remove();
+      if (!file) return;
+      openCropper(file, {
         onDone: (data) => show('nameRacer', { photo: data, color: PALETTE[fam.length % PALETTE.length] }),
       });
     };
@@ -322,13 +341,14 @@ function layoutViews(humans) {
 }
 function updateCamera(v, dt) {
   const k = v.kart; const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
-  const back = 6.4 + Math.max(0, k.speed) * 0.04, up = 2.7;
+  const cam = k.m.cam || { back: 6.4, up: 2.7 };
+  const back = cam.back + Math.max(0, k.speed) * 0.04, up = cam.up;
   const tx = k.pos.x - fx * back, tz = k.pos.z - fz * back, ty = k.pos.y * 0.5 + up;
-  if (!v.init) { v.camPos.set(tx, ty, tz); v.look.set(k.pos.x + fx * 4, 1.3, k.pos.z + fz * 4); v.init = true; }
+  if (!v.init) { v.camPos.set(tx, ty, tz); v.look.set(k.pos.x + fx * 4, 1.3 + (cam.up - 2.7) * 0.6, k.pos.z + fz * 4); v.init = true; }
   const a = 1 - Math.exp(-dt * (k.drift ? 5 : 7));
   v.camPos.x += (tx - v.camPos.x) * a; v.camPos.z += (tz - v.camPos.z) * a; v.camPos.y += (ty - v.camPos.y) * (1 - Math.exp(-dt * 5));
   const lx = k.pos.x + fx * 4, lz = k.pos.z + fz * 4;
-  v.look.x += (lx - v.look.x) * Math.min(1, a * 1.6); v.look.z += (lz - v.look.z) * Math.min(1, a * 1.6); v.look.y = 1.3 + k.pos.y * 0.5;
+  v.look.x += (lx - v.look.x) * Math.min(1, a * 1.6); v.look.z += (lz - v.look.z) * Math.min(1, a * 1.6); v.look.y = 1.3 + (cam.up - 2.7) * 0.6 + k.pos.y * 0.5;
   v.cam.position.copy(v.camPos); v.cam.lookAt(v.look);
   const fov = 68 + (k.boost > 0 || k.turbo > 0 ? 12 : 0) + Math.max(0, k.speed) * 0.12;
   v.fov += (fov - v.fov) * (1 - Math.exp(-dt * 4)); v.cam.fov = v.fov;
@@ -436,5 +456,5 @@ function frame(now) {
   show('title');
   requestAnimationFrame(frame);
   // test hooks
-  window.__game = { startRace: (id, n = 1) => { const cs = input.list(); startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i] }))); }, get race() { return race; }, show, settings, input };
+  window.__game = { startRace: (id, n = 1, vehs = []) => { const cs = input.list(); startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i], vehicle: vehs[i] }))); }, roster: () => roster, renderer, get race() { return race; }, show, settings, input };
 })();

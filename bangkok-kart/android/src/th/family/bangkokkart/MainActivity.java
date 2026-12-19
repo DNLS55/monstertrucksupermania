@@ -156,6 +156,15 @@ public class MainActivity extends Activity {
                     sb.append("]}");
                     d.latch = 0;
                 }
+                for (LanServer.Phone ph : server.phones.values()) { // phones used as controllers
+                    if (!first) sb.append(',');
+                    first = false;
+                    int l = ph.latch; ph.latch = 0;
+                    sb.append("{\"id\":").append(100000 + ph.id).append(",\"pad\":true,\"phone\":true")
+                      .append(",\"name\":\"").append(LanServer.jsonEscape(ph.name)).append('"')
+                      .append(",\"b\":").append(ph.held | l).append(",\"l\":").append(l).append(",\"ax\":[")
+                      .append(ph.x).append(",0,0,0,0,0,0,0]}");
+                }
             }
             return sb.append("]}").toString();
         }
@@ -165,6 +174,38 @@ public class MainActivity extends Activity {
             String ip = LanServer.localIp();
             return "{\"ip\":\"" + ip + "\",\"port\":" + PORT + ",\"pin\":\"" + server.pin()
                     + "\",\"url\":\"http://" + ip + ":" + PORT + "/\"}";
+        }
+
+        /** Every connected input device the game could use, whether or not it has been pressed yet. */
+        @JavascriptInterface
+        public String devices() {
+            StringBuilder sb = new StringBuilder("{\"devices\":[");
+            boolean first = true;
+            for (int id : InputDevice.getDeviceIds()) {
+                InputDevice d = InputDevice.getDevice(id);
+                if (d == null || d.isVirtual()) continue;
+                int src = d.getSources();
+                boolean pad = isPad(d);
+                boolean dpad = (src & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
+                boolean keys = (src & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD;
+                if (!pad && !dpad && !keys) continue;
+                String name = d.getName();
+                String n = name.toLowerCase(java.util.Locale.US);
+                if (!pad && (n.contains("hdmi") || n.contains("cec") || n.contains("gpio") || n.contains("power") || n.contains("sensor") || n.contains("uinput"))) continue;
+                String kind = pad ? "gamepad" : n.contains("keyboard") ? "keyboard" : "remote";
+                if (!first) sb.append(',');
+                first = false;
+                sb.append("{\"id\":").append(id).append(",\"name\":\"").append(LanServer.jsonEscape(name))
+                  .append("\",\"kind\":\"").append(kind).append("\",\"vendor\":").append(d.getVendorId())
+                  .append(",\"product\":").append(d.getProductId()).append('}');
+            }
+            for (LanServer.Phone ph : server.phones.values()) {
+                if (!first) sb.append(',');
+                first = false;
+                sb.append("{\"id\":").append(100000 + ph.id).append(",\"name\":\"").append(LanServer.jsonEscape(ph.name))
+                  .append("\",\"kind\":\"phone\"}");
+            }
+            return sb.append("]}").toString();
         }
 
         @JavascriptInterface

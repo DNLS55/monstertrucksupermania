@@ -4,61 +4,9 @@ import { wrapAngle } from './track.js';
 
 const tmpProj = {};
 
-export function buildKartModel(color, face) {
-  const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#23262b', roughness: 0.55 });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#e8e8e8', roughness: 0.12, metalness: 1 });
-  const white = new THREE.MeshStandardMaterial({ color: '#fafafa', roughness: 0.35 });
-  // body: rounded slab via extruded rounded rectangle
-  const sh = new THREE.Shape(); const w = 0.75, l = 1.25, r = 0.38;
-  sh.moveTo(-w + r, -l); sh.lineTo(w - r, -l); sh.quadraticCurveTo(w, -l, w, -l + r); sh.lineTo(w, l - r); sh.quadraticCurveTo(w, l, w - r * 1.6, l + 0.12); sh.lineTo(-w + r * 1.6, l + 0.12); sh.quadraticCurveTo(-w, l, -w, l - r); sh.lineTo(-w, -l + r); sh.quadraticCurveTo(-w, -l, -w + r, -l);
-  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 3, curveSegments: 8 }).rotateX(Math.PI / 2), paint);
-  body.position.y = 0.62; g.add(body);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 10).scale(1.2, 0.55, 1.1), paint); nose.position.set(0, 0.5, 1.15); g.add(nose);
-  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 0.3), white); bumper.position.set(0, 0.34, 1.55); g.add(bumper);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.6, 0.25), dark); seat.position.set(0, 0.95, -0.55); seat.rotation.x = -0.25; g.add(seat);
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 8, 16), dark); wheel.position.set(0, 1.08, 0.38); wheel.rotation.x = -1.0; g.add(wheel);
-  // engine and exhausts
-  const eng = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.5), dark); eng.position.set(0, 0.68, -1.25); g.add(eng);
-  const exhausts = [];
-  for (const x of [-0.3, 0.3]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.45, 10).rotateX(Math.PI / 2), chrome); e.position.set(x, 0.78, -1.55); g.add(e); exhausts.push(e); }
-  // spoiler
-  const sp = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.42), paint); sp.position.set(0, 1.28, -1.35); g.add(sp);
-  for (const x of [-0.55, 0.55]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.2), dark); s.position.set(x, 1.05, -1.35); g.add(s); }
-  // wheels
-  const wheels = [];
-  const tyreG = new THREE.CylinderGeometry(0.36, 0.36, 0.34, 20).rotateZ(Math.PI / 2);
-  const hubG = new THREE.CylinderGeometry(0.2, 0.2, 0.36, 12).rotateZ(Math.PI / 2);
-  for (const [x, z, big] of [[-0.86, 0.95, 0], [0.86, 0.95, 0], [-0.9, -0.95, 1], [0.9, -0.95, 1]]) {
-    const wg = new THREE.Group(); const s = big ? 1.15 : 1;
-    const t = new THREE.Mesh(tyreG, dark); t.scale.setScalar(s); wg.add(t);
-    const h = new THREE.Mesh(hubG, chrome); h.scale.setScalar(s); wg.add(h);
-    wg.position.set(x, 0.36 * s, z); g.add(wg); wheels.push(wg);
-  }
-  // driver: body + big round photo head (sprite always faces the camera)
-  const shirt = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 0.45, 4, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-  shirt.position.set(0, 1.3, -0.45); g.add(shirt);
-  for (const sgn of [-1, 1]) { const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.45, 4, 6), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); arm.position.set(sgn * 0.28, 1.25, 0); arm.rotation.x = 1.1; g.add(arm); }
-  const faceTex = new THREE.CanvasTexture(face); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
-  const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: faceTex, transparent: true, alphaTest: 0.05 }));
-  head.scale.set(1.45, 1.45, 1); head.position.set(0, 2.25, -0.45); g.add(head);
-  // blob shadow
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55 }));
-  blob.position.y = 0.04; blob.renderOrder = 1;
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
-  blob.castShadow = false;
-  const root = new THREE.Group(); root.add(g); root.add(blob);
-  return { root, body: g, wheels, head, exhausts, blob };
-}
+import { buildVehicleModel, vehicleById } from './vehicles.js';
 
-let _blob;
-function blobTexture() {
-  if (_blob) return _blob;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  const gr = x.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); _blob = new THREE.CanvasTexture(c); return _blob;
-}
+export function buildKartModel(color, face, vehicle = 'kart') { return buildVehicleModel(vehicle, color, face); }
 
 export const DRIFT_LEVELS = [0.9, 1.9, 3.0]; // seconds of drifting for blue / orange / pink sparks
 
@@ -74,8 +22,9 @@ export class Kart {
     this.finished = false; this.finishTime = 0; this.place = 1;
     this.offroad = false; this.wallHit = 0; this.airborne = false;
     this.human = false; this.ai = null;
+    this.stats = vehicleById(model.vehicle).stats; this.gaitT = 0; this.lastT = 0;
   }
-  get maxSpeed() { return this.opts.maxSpeed * (this.ai ? this.ai.speedFactor : 1); }
+  get maxSpeed() { return this.opts.maxSpeed * this.stats.speed * (this.ai ? this.ai.speedFactor : 1); }
 
   update(dt, inp, track) {
     const half = track.half;
@@ -108,7 +57,7 @@ export class Kart {
     if (this.boost > 0) { vmax *= 1.38; this.boost -= dt; }
     if (this.turbo > 0) vmax = this.opts.maxSpeed * 1.55;
     if (this.squash > 0) { vmax *= 0.6; this.squash -= dt; }
-    if (accel > 0) f += (this.boost > 0 || this.turbo > 0 ? 30 : 13 * (1 - Math.max(0, f) / (vmax + 0.01) * 0.55)) * accel * dt;
+    if (accel > 0) f += (this.boost > 0 || this.turbo > 0 ? 30 : 13 * this.stats.accel * (1 - Math.max(0, f) / (vmax + 0.01) * 0.55)) * accel * dt;
     if (brake > 0) f -= (f > 0 ? 26 : 9) * brake * dt;
     if (accel <= 0 && brake <= 0) f -= Math.sign(f) * Math.min(Math.abs(f), 5 * dt);
     if (f > vmax) f = Math.max(vmax, f - 22 * dt);
@@ -121,7 +70,7 @@ export class Kart {
       const d = this.drift, s = steer * d; // -1 (open) .. 1 (tight)
       turn = d * (0.85 + 0.55 * s) * 1.55;
       lat += -d * sp * 0.9 * dt * 2.2; // outward slide
-    } else turn = steer * 2.05 * Math.min(1, Math.max(sp, accel * 3, brake * 3) / 5) / (1 + sp / 70);
+    } else turn = steer * 2.05 * this.stats.handling * Math.min(1, Math.max(sp, accel * 3, brake * 3) / 5) / (1 + sp / 70);
     if (f < 0) turn = -turn;
     if (!this.airborne || this.drift) this.heading -= turn * dt; // steer > 0 turns right
     this.steerVis += (steer - this.steerVis) * Math.min(1, dt * 10);
@@ -174,16 +123,24 @@ export class Kart {
 
   syncModel(t) {
     const m = this.m;
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT)); this.lastT = t;
     m.root.position.set(this.pos.x, 0, this.pos.z);
-    m.body.position.y = this.pos.y + (this.speed > 2 ? Math.sin(t * 40) * 0.015 : 0);
+    let bob = this.speed > 2 ? Math.sin(t * 40) * 0.015 : 0;
+    if (m.legs) { // animals: legs swing with speed, body bobs with each stride
+      this.gaitT += dt * Math.min(Math.abs(this.speed), 40) * 0.42 * m.gait;
+      const a = Math.min(1, Math.abs(this.speed) / 6);
+      for (const l of m.legs) l.m.rotation.x = Math.sin(this.gaitT + l.ph) * l.amp * a;
+      bob = Math.abs(Math.sin(this.gaitT)) * m.bob * a;
+    }
+    m.body.position.y = this.pos.y + bob;
     let yaw = this.heading - (this.drift ? this.drift * 0.38 : 0);
     if (this.spin > 0) yaw += this.spin * 14;
-    m.body.rotation.set(0, yaw, this.steerVis * 0.06 * Math.min(1, Math.abs(this.speed) / 20) + (this.drift ? this.drift * 0.08 : 0));
+    m.body.rotation.set(0, yaw, this.steerVis * m.lean * Math.min(1, Math.abs(this.speed) / 20) + (this.drift ? this.drift * 0.08 : 0));
     const sq = this.squash > 0 ? 0.45 : 1;
     m.body.scale.set(1, sq, 1);
-    for (const [k, w] of m.wheels.entries()) {
-      w.children[0].rotation.x += this.speed * 0.016 * 2.5; w.children[1].rotation.x = w.children[0].rotation.x;
-      if (k < 2) w.rotation.y = -this.steerVis * 0.4;
+    for (const w of m.wheels) {
+      w.g.children[0].rotation.x += this.speed * dt * 2.5; w.g.children[1].rotation.x = w.g.children[0].rotation.x;
+      if (w.steer) w.g.rotation.y = -this.steerVis * 0.4;
     }
     m.blob.rotation.y = this.heading;
     m.blob.material.opacity = 0.55 / (1 + this.pos.y);

@@ -22,7 +22,9 @@ export class Race {
     const others = roster.filter((c) => !used.has(c.id));
     const chars = [...humans.map((h) => h.char), ...others].slice(0, 8);
     this.karts = chars.map((ch, k) => {
-      const kart = new Kart(ch, buildKartModel(ch.color, ch.face), { maxSpeed });
+      const veh = k < humans.length ? (humans[k].vehicle || ch.vehicle) : ch.vehicle;
+      const kart = new Kart(ch, buildKartModel(ch.color, ch.face, veh), { maxSpeed });
+      kart.m.beam.material.opacity = (world.night || 0) * 0.7;
       this.scene.add(kart.m.root);
       if (k < humans.length) { kart.human = true; kart.player = k; kart.controller = humans[k].controller; kart.assist = settings.kidMode || humans[k].controller.kind === 'remote'; }
       else {
@@ -215,11 +217,13 @@ export class Race {
     const ks = this.karts;
     for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) {
       const A = ks[a], B = ks[b]; const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z; const d2 = dx * dx + dz * dz;
-      if (d2 < 1.75 * 1.75 && d2 > 1e-6 && Math.abs(A.pos.y - B.pos.y) < 1.2) {
-        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, push = (1.75 - d) / 2;
-        A.pos.x -= nx * push; A.pos.z -= nz * push; B.pos.x += nx * push; B.pos.z += nz * push;
+      const R = 1.75 + ((A.stats.weight > 1.2 ? 0.45 : 0) + (B.stats.weight > 1.2 ? 0.45 : 0));
+      if (d2 < R * R && d2 > 1e-6 && Math.abs(A.pos.y - B.pos.y) < 1.2) {
+        // heavier rides (elephant, taxi, songthaew) push lighter ones around more
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, over = R - d, wa = A.stats.weight, wb = B.stats.weight, sa = wb / (wa + wb), sb = wa / (wa + wb);
+        A.pos.x -= nx * over * sa; A.pos.z -= nz * over * sa; B.pos.x += nx * over * sb; B.pos.z += nz * over * sb;
         const rv = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz;
-        if (rv < 0) { const j = -rv * 0.6; A.vx -= nx * j; A.vz -= nz * j; B.vx += nx * j; B.vz += nz * j; }
+        if (rv < 0) { const j = -rv * 1.2; A.vx -= nx * j * sa; A.vz -= nz * j * sa; B.vx += nx * j * sb; B.vz += nz * j * sb; }
         if (A.turbo > 0 && B.turbo <= 0) this.hit(B, 0.8); else if (B.turbo > 0 && A.turbo <= 0) this.hit(A, 0.8);
         if (A.human || B.human) this.emit('bump', A.human ? A : B);
       }
