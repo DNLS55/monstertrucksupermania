@@ -37,7 +37,7 @@ export class Input {
       addEventListener('keydown', (e) => {
         const code = e.code === 'Space' ? ' ' : e.key === 'Escape' || e.key === 'Enter' || e.key === 'Backspace' || e.key.startsWith('Arrow') ? e.key : e.code;
         this.keys.add(code); this.keys.add(e.code);
-        if (e.target.tagName !== 'INPUT' && (e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Tab' || e.key === 'Backspace')) e.preventDefault();
+        if (e.target.tagName !== 'INPUT' && !e.metaKey && !e.ctrlKey && KEYMAPS.some((km) => km.map[code] || km.map[e.code])) e.preventDefault();
       });
       addEventListener('keyup', (e) => { const code = e.code === 'Space' ? ' ' : e.key; this.keys.delete(code); this.keys.delete(e.code); this.keys.delete(e.key); });
       addEventListener('blur', () => this.keys.clear());

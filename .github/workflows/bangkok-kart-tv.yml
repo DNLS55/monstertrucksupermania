@@ -2,7 +2,7 @@ name: Bangkok Kart (Google TV app)
 
 on:
   push:
-    paths: ['bangkok-kart/**', '.github/workflows/bangkok-kart-tv.yml']
+    paths: ['bangkok-kart/web/**', 'bangkok-kart/android/**', '.github/workflows/bangkok-kart-tv.yml']
   workflow_dispatch:
 
 permissions:

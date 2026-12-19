@@ -105,9 +105,34 @@ function listScreen(title, items, opts = {}) {
 }
 
 const SCREENS = {
+  // in-game dialogs: confirm() and prompt() are blocked in the TV WebView and in embedded viewers
+  confirmRemove(c) {
+    return listScreen(`Remove ${esc(c.name)}?`, [
+      { label: 'No, keep', ok: () => show('family') },
+      { label: 'Yes, remove', ok: async () => { await deleteFamilyMember(c.famId); roster = await buildRoster(); show('family'); } },
+    ], { back: () => show('family'), before: `<p><img class="mini big" src="${c.face.toDataURL()}"></p>` });
+  },
+  nameRacer({ photo, color }) {
+    html(`<div class="panel"><h2>Name this racer</h2><p><img class="mini big" src="${photo}"></p>
+      <form id="nameForm"><input id="racerName" maxlength="16" autocomplete="off" placeholder="Name" value="">
+      <p><button type="submit">Save</button> <button type="button" id="nameCancel">Cancel</button></p></form>
+      <p class="hint">Type the name · Enter to save · Esc to cancel</p></div>`);
+    const inp = document.getElementById('racerName'); inp.focus();
+    const save = async () => {
+      const name = (inp.value.trim() || 'Racer').slice(0, 16);
+      await saveFamilyMember({ id: Date.now().toString(36), name, color, photo });
+      roster = await buildRoster(); show('family');
+    };
+    document.getElementById('nameForm').onsubmit = (e) => { e.preventDefault(); save(); };
+    document.getElementById('nameCancel').onclick = () => show('family');
+    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') show('family'); };
+    return { nav() {} }; // keyboard goes to the text field here
+  },
   title() {
     html(`<div class="title"><div class="logo"><span class="l1">BANGKOK</span><span class="l2">KART</span><span class="th">กรุงเทพฯ คาร์ท</span></div>
-      <p class="blink">Press OK to start</p><p class="small">Real Bangkok streets · up to 4 players · family photo racers</p></div>`);
+      <p class="blink">${isTV ? 'Press OK to start' : 'Press Enter, or A on a gamepad, to start'}</p><p class="small">Real Bangkok streets · up to 4 players · family photo racers</p></div>`);
+    const go = () => { initAudio(); music(settings.music); sfx('ok'); show('main'); };
+    ui.querySelector('.title').onclick = go;
     return { nav(n) { if (n.ok || n.start) { initAudio(); music(settings.music); sfx('ok'); show('main'); } if (n.back && isTV) exitApp(); } };
   },
   main() {
@@ -250,14 +275,14 @@ async function familyTV() {
   return {
     nav(n) {
       if (n.up && i > 0) { i--; render(); } if (n.down && i < fam.length - 1) { i++; render(); }
-      if (n.ok && fam[i]) { if (confirm(`Remove ${fam[i].name}?`)) deleteFamilyMember(fam[i].famId).then(async () => { roster = await buildRoster(); clearInterval(timer); show('family'); }); }
+      if (n.ok && fam[i]) { clearInterval(timer); show('confirmRemove', fam[i]); }
       if (n.back) { clearInterval(timer); show('main'); }
     },
   };
 }
 function familyBrowser() {
   const fam = roster.filter((c) => c.family); let i = 0;
-  const items = [{ label: '➕ Add family member (photo)', ok: addMember }, ...fam.map((c) => ({ label: `<img class="mini" src="${c.face.toDataURL()}"> ${esc(c.name)} <em>(OK = remove)</em>`, ok: async () => { if (confirm(`Remove ${c.name}?`)) { await deleteFamilyMember(c.famId); roster = await buildRoster(); show('family'); } } })), { label: 'Done', ok: () => show('main') }];
+  const items = [{ label: '➕ Add family member (photo)', ok: addMember }, ...fam.map((c) => ({ label: `<img class="mini" src="${c.face.toDataURL()}"> ${esc(c.name)} <em>(OK = remove)</em>`, ok: () => show('confirmRemove', c) })), { label: 'Done', ok: () => show('main') }];
   const s = listScreen('Family racers', items, { back: () => show('main'), after: '<p class="small">Choose a photo from your Photos library (on a Mac the file picker shows “Photos” in the sidebar), crop the face and type the name. On the Google TV app you add photos from your phone instead.</p>' });
   return s;
   function addMember() {
@@ -265,11 +290,7 @@ function familyBrowser() {
     f.onchange = () => {
       if (!f.files[0]) return;
       openCropper(f.files[0], {
-        onDone: async (data) => {
-          const name = (prompt('Name of this racer?', 'Lucas') || 'Racer').slice(0, 16);
-          await saveFamilyMember({ id: Date.now().toString(36), name, color: PALETTE[(fam.length) % PALETTE.length], photo: data });
-          roster = await buildRoster(); show('family');
-        },
+        onDone: (data) => show('nameRacer', { photo: data, color: PALETTE[fam.length % PALETTE.length] }),
       });
     };
     f.click();

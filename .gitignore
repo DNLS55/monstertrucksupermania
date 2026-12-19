@@ -8,3 +8,4 @@ test-results/
 playwright-report/
 *.log
 bangkok-kart/android/build/
+bangkok-kart/mac/build/

@@ -61,7 +61,7 @@ Photos are stored only on the TV, inside the app. They are never uploaded anywhe
 
 ### 1. Get the APK
 
-Every push that changes `bangkok-kart/` runs the **Bangkok Kart (Google TV app)** workflow. Open the repository's **Actions** tab on GitHub, select the latest run of that workflow and download the **BangkokKart-apk** artifact (a zip containing `BangkokKart.apk`).
+Every push that changes `bangkok-kart/web/` or `bangkok-kart/android/` runs the **Bangkok Kart (Google TV app)** workflow. Open the repository's **Actions** tab on GitHub, select the latest run of that workflow and download the **BangkokKart-apk** artifact (a zip containing `BangkokKart.apk`).
 
 To build it yourself instead, you need the Android SDK (platform 35 and build-tools 35.0.0) and a JDK 17:
 
@@ -89,6 +89,24 @@ Accept the prompt on the TV the first time. The game then appears in the apps ro
 
 The APK is signed with `android/sideload.keystore`, a key that is deliberately public (alias `kart`, password `bangkokkart`). It is committed so that every build, whether from GitHub Actions or from your own computer, has the same signature: an update then installs over the old version and the family photos are kept. It is only meant for sideloading at home. Do not use it for anything published to a store.
 
+## Mac app
+
+Every push that changes `bangkok-kart/web/` or `bangkok-kart/mac/` runs the **Bangkok Kart (Mac app)** workflow. Download the **BangkokKart-mac** artifact from the Actions tab, unzip it and move **Bangkok Kart.app** to Applications. It runs on Apple silicon and Intel Macs with macOS 12 or later.
+
+The app is not notarised by Apple, so macOS blocks it the first time. Either open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**, or clear the download flag in Terminal:
+
+```bash
+cd /Applications && xattr -dr com.apple.quarantine "Bangkok Kart.app" && open "Bangkok Kart.app"
+```
+
+In the Mac app, **Family racers → Add family member** opens a file picker; your Photos library is under **Media** in its sidebar. **⌃⌘F** switches to full screen and **⌘Q** quits.
+
+To build it yourself on a Mac with the Xcode command-line tools:
+
+```bash
+cd monstertrucksupermania/bangkok-kart/mac && ./build-mac.sh
+```
+
 ## Picture quality
 
 The game renders in real time with three.js (WebGL 2). On the TV it renders at up to 1920 × 1080 and the Bravia upscales to 4K; the resolution drops automatically if the frame rate falls. Shadows are on at the **High** quality setting, which is the default on computers; on the TV the default is **Medium**. You can change this in Settings.
@@ -107,6 +125,7 @@ Then open <http://localhost:8811/>. In the browser, family photos are added from
 
 - `web/` – the game: plain ES modules, no build step. `js/main.js` (screens and main loop), `race.js` (rules, items, computer racers), `kart.js` (kart physics and model), `world.js` (builds the city from course data), `track.js`, `hud.js`, `input.js`, `audio.js` (all sound and music are synthesised), `roster.js` (mascots and family racers).
 - `web/courses/*.json` – course paths, building footprints and heights, parks, water and rail lines, extracted from OpenStreetMap.
+- `mac/` – a small macOS app: a window with a WebKit view and a local web server on 127.0.0.1 that serves the bundled game.
 - `android/` – a small Android TV app: a full-screen WebView, a key and gamepad bridge for the remote and controllers, and a local web server that serves the game and the phone upload page (protected by the PIN).
 
 ## Licences

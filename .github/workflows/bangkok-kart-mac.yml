@@ -1,0 +1,24 @@
+name: Bangkok Kart (Mac app)
+
+on:
+  push:
+    paths: ['bangkok-kart/web/**', 'bangkok-kart/mac/**', '.github/workflows/bangkok-kart-mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Build Mac app
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Bangkok Kart.app
+        run: bangkok-kart/mac/build-mac.sh "$RUNNER_TEMP/mac"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BangkokKart-mac
+          path: ${{ runner.temp }}/mac/BangkokKart-mac.zip
+          if-no-files-found: error

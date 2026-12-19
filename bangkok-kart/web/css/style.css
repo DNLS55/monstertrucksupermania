@@ -72,3 +72,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a2e; col
 .crop-actions { display: flex; gap: 0.5em; justify-content: space-between; }
 .crop-actions button { flex: 1; font: inherit; font-size: 1em; padding: 0.6em; border-radius: 0.6em; border: 0; background: #2b3a55; color: #fff; }
 .crop-actions .crop-ok { background: #2bb673; font-weight: 800; }
+img.mini.big { width: 6em; height: 6em; border-radius: 50%; }
+#nameForm input { font: inherit; font-size: 1.4em; padding: 0.4em 0.6em; border-radius: 0.5em; border: 3px solid #ffd23f; width: 100%; max-width: 14em; background: #fff; color: #1b1b2f; }
+#nameForm button { font: inherit; font-weight: 800; padding: 0.5em 1.2em; border-radius: 0.6em; border: 0; background: #ffd23f; color: #1b1b2f; cursor: pointer; }
+#nameForm button[type=button] { background: #e8e8ef; }
