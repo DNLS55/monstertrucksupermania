@@ -1,0 +1,98 @@
+name: Rahoot Mac build
+
+on:
+  push:
+    paths:
+      - 'rahoot/**'
+      - '.github/workflows/rahoot-mac.yml'
+  pull_request:
+    paths:
+      - 'rahoot/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rahoot-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: rahoot
+
+jobs:
+  test:
+    name: Tests (server, game and browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rahoot/package-lock.json
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+      - name: Unit and game tests
+        run: npm test
+      - name: Install Playwright for the browser test
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Browser end-to-end test
+        run: npm run test:e2e
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rahoot-e2e-screenshots
+          path: rahoot/test-results/e2e
+          if-no-files-found: ignore
+
+  mac:
+    name: Package the Mac app
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rahoot/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build DMG and ZIP (Apple Silicon and Intel)
+        run: npm run dist:mac
+      - name: Check the packaged app starts its server
+        run: |
+          APP="dist/mac-arm64/Rahoot.app/Contents/MacOS/Rahoot"
+          "$APP" &
+          PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3456/api/health; then echo; echo "Server is up"; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3456/ | grep -q "Rahoot"
+          kill $PID
+      - name: Upload Apple Silicon DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rahoot-mac-apple-silicon-dmg
+          path: rahoot/dist/Rahoot-*-mac-arm64.dmg
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload Intel DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rahoot-mac-intel-dmg
+          path: rahoot/dist/Rahoot-*-mac-x64.dmg
+          compression-level: 0
+          if-no-files-found: error

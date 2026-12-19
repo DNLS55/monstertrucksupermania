@@ -1,0 +1,53 @@
+{
+  "id": "sample-rahoot-tour",
+  "title": "Rahoot Tour",
+  "description": "A four-question tour of what Rahoot can do: a poll, true or false, a normal question and double points.",
+  "questions": [
+    {
+      "type": "poll",
+      "text": "Poll (no points): how are you feeling today?",
+      "time": 20,
+      "points": "none",
+      "answers": [
+        { "text": "Over the moon" },
+        { "text": "Hopping along" },
+        { "text": "Sleepy bunny" },
+        { "text": "Need a carrot" }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "In Rahoot, a faster correct answer earns more points.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": true },
+        { "text": "False", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Which of these is NOT one of Rahoot's four answer symbols?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Carrot", "correct": false },
+        { "text": "Moon", "correct": false },
+        { "text": "Clover", "correct": false },
+        { "text": "Rocket", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Double points! How many answers can a Rahoot question have?",
+      "time": 20,
+      "points": "double",
+      "answers": [
+        { "text": "Exactly 4", "correct": false },
+        { "text": "2 to 4", "correct": true },
+        { "text": "Up to 10", "correct": false },
+        { "text": "Just 1", "correct": false }
+      ]
+    }
+  ]
+}

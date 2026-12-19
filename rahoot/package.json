@@ -1,0 +1,79 @@
+{
+  "name": "rahoot",
+  "productName": "Rahoot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rahoot: a rabbit-in-the-moon live quiz game with a leaderboard, for the Mac and the web",
+  "main": "electron/main.js",
+  "license": "MIT",
+  "author": {
+    "name": "Rahoot"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "electron .",
+    "serve": "node server/cli.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "node scripts/e2e.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "socket.io": "4.8.4"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "socket.io-client": "4.8.4"
+  },
+  "build": {
+    "appId": "app.rahoot.quiz",
+    "productName": "Rahoot",
+    "copyright": "Rahoot",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "server/**",
+      "public/**",
+      "samples/**",
+      "package.json"
+    ],
+    "asar": true,
+    "afterPack": "build/after-pack.js",
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Rahoot-${version}-mac-${arch}.${ext}",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Rahoot runs the quiz on your Mac so that players on the same Wi-Fi can join from their phones."
+      }
+    },
+    "dmg": {
+      "title": "Rahoot ${version}",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}
