@@ -121,7 +121,7 @@ export class Kart {
       const d = this.drift, s = steer * d; // -1 (open) .. 1 (tight)
       turn = d * (0.85 + 0.55 * s) * 1.55;
       lat += -d * sp * 0.9 * dt * 2.2; // outward slide
-    } else turn = steer * 2.05 * Math.min(1, sp / 5) / (1 + sp / 70);
+    } else turn = steer * 2.05 * Math.min(1, Math.max(sp, accel * 3, brake * 3) / 5) / (1 + sp / 70);
     if (f < 0) turn = -turn;
     if (!this.airborne || this.drift) this.heading -= turn * dt; // steer > 0 turns right
     this.steerVis += (steer - this.steerVis) * Math.min(1, dt * 10);
@@ -148,6 +148,9 @@ export class Kart {
       this.pos.x -= nx * push; this.pos.z -= nz * push;
       const vn = this.vx * nx + this.vz * nz;
       if (vn > 0) { this.vx -= nx * vn * 1.5; this.vz -= nz * vn * 1.5; this.vx *= 0.82; this.vz *= 0.82; this.wallHit = 0.3; }
+      // turn the nose along the wall so nobody gets stuck facing it
+      let th = Math.atan2(p.tx, p.tz); if (Math.abs(wrapAngle(th - this.heading)) > Math.PI / 2) th += Math.PI;
+      this.heading += wrapAngle(th - this.heading) * Math.min(1, dt * 6);
     }
     // ends of a point-to-point course
     if (!track.closed) {

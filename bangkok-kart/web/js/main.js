@@ -79,7 +79,11 @@ let race = null, views = [], attract = { s: 0 };
 let menuCourse = 'siam';
 let selCourse = 0;
 
-function show(name, arg) { screen = SCREENS[name](arg); screen.name = name; }
+function show(name, arg) {
+  const r = SCREENS[name](arg);
+  if (r && typeof r.then === 'function') { screen = null; r.then((sc) => { screen = sc; screen.name = name; }); }
+  else { screen = r; screen.name = name; }
+}
 
 function html(s) { ui.innerHTML = s; ui.className = 'on'; }
 function hideUI() { ui.className = ''; ui.innerHTML = ''; }

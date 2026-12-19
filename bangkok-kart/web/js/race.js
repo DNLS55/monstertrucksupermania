@@ -12,7 +12,7 @@ export class Race {
   constructor({ course, track, world, roster, humans, settings }) {
     this.course = course; this.track = track; this.world = world; this.settings = settings;
     this.scene = world.scene; this.t = 0; this.goT = 3.6; this.state = 'countdown'; this.countdown = 3.6; this.events = [];
-    this.laps = course.type === 'circuit' ? (settings.laps === 'auto' ? (track.length > 2000 ? 2 : 3) : settings.laps) : 1;
+    this.laps = course.type === 'circuit' ? (settings.laps === 'auto' ? Math.max(1, Math.min(3, Math.round(3200 / track.length))) : settings.laps) : 1;
     this.startS = world.startS; this.finishS = world.finishS;
     this.sparks = new Particles(this.scene, 1500, true);
     this.dust = new Particles(this.scene, 1200, false);
@@ -114,8 +114,8 @@ export class Race {
   }
 
   hit(k, time = 1.1) {
-    if (k.turbo > 0 || k.finished) return;
-    k.spin = Math.max(k.spin, time); k.boost = 0; k.drift = 0; k.vy = 3;
+    if (k.turbo > 0 || k.finished || k.invuln > 0) return;
+    k.spin = Math.max(k.spin, time); k.invuln = time + 1.6; k.boost = 0; k.drift = 0; k.vy = 3;
     for (let i = 0; i < 14; i++) this.sparks.emit(k.pos.x, 1.5, k.pos.z, (Math.random() - 0.5) * 8, 4 + Math.random() * 4, (Math.random() - 0.5) * 8, '#ffe066', 0.5, 0.7, 9);
     this.emit('hit', k);
   }
@@ -141,7 +141,7 @@ export class Race {
     ai.speedFactor = ai.base * (gap > 60 ? 0.9 : gap < -80 ? 1.08 : 1);
     // items
     let item = false;
-    if (k.item) { ai.itemT -= dt; if (ai.itemT < 0) { item = true; ai.itemT = 1.5 + Math.random() * 4; } }
+    if (k.item) { ai.itemT -= dt; if (ai.itemT < 0) { item = true; ai.itemT = 3 + Math.random() * 5; } }
     const pressed = drift && !k.drift && !ai.prevDrift; ai.prevDrift = drift;
     return { steer, accel: 1, brake: curv > 0.55 && k.speed > 18 ? 0.4 : 0, driftHeld: drift, driftPressed: pressed, item };
   }
@@ -179,6 +179,13 @@ export class Race {
       }
       inp.steer = inp.steer || 0; inp.accel = inp.accel || 0; inp.brake = inp.brake || 0;
       k.update(dt, inp, tr);
+      if (k.invuln > 0) k.invuln -= dt;
+      // rescue: stuck for a while -> put back on the road, facing forward
+      if (this.state === 'race' && Math.abs(k.speed) < 1.5 && k.spin <= 0) k.stuckT = (k.stuckT || 0) + dt; else k.stuckT = 0;
+      if (k.stuckT > 2.5) {
+        const q = tr.at(k.s, Math.max(-tr.half * 0.5, Math.min(tr.half * 0.5, k.lat)));
+        k.pos.set(q.x, 2, q.z); k.heading = Math.atan2(q.tx, q.tz); k.vx = k.vz = 0; k.stuckT = 0; this.emit('rescue', k);
+      }
       if (inp.item && k.item && k.roulette <= 0 && k.spin <= 0) this.useItem(k);
       if (k.roulette > 0) { k.roulette -= dt; if (k.roulette <= 0) this.emit('gotItem', k); }
       if (k.turbo <= 0 && k.turboShell) { k.m.body.remove(k.turboShell); k.turboShell = null; }
@@ -236,9 +243,9 @@ export class Race {
     for (const p of this.projectiles) {
       p.age += dt; p.s += p.speed * dt;
       // home toward the nearest kart ahead
-      let target = null, best = 40;
+      let target = null, best = 30;
       for (const k of this.karts) { if (k === p.owner && p.age < 1) continue; const ds = k.s - p.s; const dd = tr.closed ? ((ds % tr.length) + tr.length) % tr.length : ds; if (dd > 0 && dd < best) { best = dd; target = k; } }
-      if (target) p.lat += Math.max(-8 * dt, Math.min(8 * dt, target.lat - p.lat));
+      if (target) p.lat += Math.max(-5 * dt, Math.min(5 * dt, target.lat - p.lat));
       const q = tr.at(p.s, p.lat); p.m.position.set(q.x, 0.6 + Math.abs(Math.sin(p.age * 9)) * 0.5, q.z); p.m.rotation.x += dt * 12;
       if (!tr.closed && p.s > tr.length) p.age = p.life;
       for (const k of this.karts) {

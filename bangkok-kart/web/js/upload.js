@@ -1,6 +1,6 @@
 // Phone page served by the TV app: add or remove family racers.
 import { openCropper } from './cropper.js';
-import { PALETTE } from './roster.js';
+import { PALETTE } from './palette.js';
 
 const $ = (s) => document.querySelector(s);
 let pin = localStorage.getItem('bk.pin') || '';

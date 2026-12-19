@@ -126,10 +126,10 @@ export function buildWorld(course, track, opts) {
   const gTex = T.pavingTexture(2); gTex.repeat.set(ext / 3, ext / 3);
   const baseCol = theme === 'park' ? '#d1cbbd' : '#c8c1b4';
   const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(ext * 2, ext * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gTex, color: baseCol, roughness: 0.95 }));
-  groundMesh.position.set(cx, 0, cz); groundMesh.receiveShadow = shadowsOn; scene.add(groundMesh);
+  groundMesh.position.set(cx, -0.04, cz); groundMesh.receiveShadow = shadowsOn; scene.add(groundMesh);
   // far ground (beyond the city) fades into the haze
   const far = new THREE.Mesh(new THREE.RingGeometry(ext * 0.98, 3000, 32, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b9b5a8', roughness: 1 }));
-  far.position.set(cx, -0.05, cz); scene.add(far);
+  far.position.set(cx, -0.08, cz); scene.add(far);
 
   const grassTex = T.grassTexture(); grassTex.repeat.set(1 / 8, 1 / 8);
   const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, color: '#ffffff' });
