@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as T from './tex.js';
 import { skyLook, SKY_VERT, SKY_FRAG } from './sky.js';
 import { bake } from './bake.js';
+import { planLandmarks, keepBuildings, addLandmarkModels } from './landmarks.js';
 
 const PASTEL = ['#f6d6a8', '#f2b5a0', '#b8e0d2', '#f7e3af', '#d6e2f0', '#f4c2c2', '#ececec', '#c9e4ca', '#ffd6a5', '#e2ece9', '#fde2e4', '#cddafd'];
 const CONDO = ['#f1ede4', '#e9eef2', '#f3e9dc', '#dfe7ec', '#f5f0e6'];
@@ -180,7 +181,8 @@ export function buildWorld(course, track, opts) {
   // ---- buildings
   const groups = { shop: [], condo: [], tower: [], roofs: [] };
   const signSpots = [];
-  for (const b of course.buildings) {
+  const landmarkPlan = planLandmarks(course, track); // real landmarks replace the plain map blocks they stand on
+  for (const b of keepBuildings(course, landmarkPlan)) {
     const poly = polyArea(b.p) < 0 ? b.p : [...b.p].reverse();
     const h = b.h;
     let cls = h >= 48 ? 'tower' : h >= 20 || b.k === 'mall' ? 'condo' : 'shop';
@@ -210,7 +212,7 @@ export function buildWorld(course, track, opts) {
     const roofColor = cls === 'shop' ? ['#b4553d', '#9c9a93', '#c56a3f', '#8c8a84'][(R() * 4) | 0] : '#b7b4ad';
     groups.roofs.push(tint(mk(roofP, roofN, roofUV), roofColor));
     // remember façades facing the road for shop signs
-    if (cls !== 'tower' && h < 40) signSpots.push({ poly, h });
+    if (cls !== 'tower' && h < 40 && !b.nosign) signSpots.push({ poly, h });
   }
   const mats = {
     shop: new THREE.MeshStandardMaterial({ map: T.facadeSet('shop').map, emissive: '#ffffff', emissiveMap: T.facadeSet('shop').emissiveMap, emissiveIntensity: 0, vertexColors: true, roughness: 0.85 }),
@@ -252,6 +254,7 @@ export function buildWorld(course, track, opts) {
 
   // ---- landmarks
   addLandmarks(scene, course, track, anim, R);
+  addLandmarkModels(scene, course, track, landmarkPlan, { shadows: shadowsOn, windowMats, anim, hour: opts.hour ?? 12.5 });
 
   // barriers at the ends of a point-to-point course
   if (course.type !== 'circuit') {
@@ -291,6 +294,7 @@ export function buildWorld(course, track, opts) {
       for (const m of windowMats) m.emissiveIntensity = 1.25 * L.night;
       for (const [m, base] of glowMats) m.emissiveIntensity = base * (1 + 2.4 * L.night);
       lampsNight(L.night);
+      for (const f of scene.userData.timeHooks || []) f(hour);
       roadMat.roughness = 0.82 - 0.3 * L.night; // a little wet-looking sheen at night
       if (!prev || Math.abs(prev.elevDeg - L.elevDeg) > 0.75 || Math.abs(prev.night - L.night) > 0.02) rebuildEnv();
     },
@@ -596,11 +600,6 @@ function addLandmarks(scene, course, track, anim, R) {
         anim.push((t) => { const a = a0 + t * sp; const x = cx + Math.cos(a) * r0, z = cz + Math.sin(a) * r0 * 0.7; boat.position.set(x, 0.1 + Math.sin(t * 2 + a0) * 0.05, z); boat.rotation.y = -a; });
       }
     }
-    for (let i = 0; i < 10; i++) {
-      const liz = lizard(); const s = R() * track.length, side = R() < 0.5 ? -1 : 1, off = course.half + 7 + R() * 14;
-      liz.userData.dynamic = true; scene.add(liz);
-      anim.push((t) => { const ss = s + Math.sin(t * 0.08 + i) * 6; track.at(ss, side * off, p); liz.position.set(p.x, 0, p.z); liz.rotation.y = Math.atan2(p.tx, p.tz) + (Math.cos(t * 0.08 + i) > 0 ? 0 : Math.PI); });
-    }
   }
   if (course.id === 'siam' || course.id === 'sukhumvit' || course.id === 'silom') { // giant video billboards
     for (let k = 0; k < 6; k++) {
@@ -671,11 +670,3 @@ function swanBoat(color) {
   return g;
 }
 
-function lizard() {
-  const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: '#5a6b3c', roughness: 0.8 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.2, 4, 8).rotateX(Math.PI / 2), m); body.position.y = 0.3; g.add(body);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.8, 6).rotateX(-Math.PI / 2), m); tail.position.set(0, 0.25, -1.5); g.add(tail);
-  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6).scale(1, 0.8, 1.6), m); headM.position.set(0, 0.35, 0.95); g.add(headM);
-  for (const [x, z] of [[-0.35, 0.4], [0.35, 0.4], [-0.35, -0.4], [0.35, -0.4]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.4), m); l.position.set(x, 0.15, z); l.rotation.z = Math.sign(x) * 0.8; g.add(l); }
-  return g;
-}

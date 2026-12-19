@@ -204,6 +204,54 @@ def self_gap(C, half):
     return best
 
 
+def river_polys(C, o, margin=900):
+    """The Chao Phraya as water polygons near the course. OSM keeps the river as a huge multipolygon
+    that is cut off at the edge of the downloaded area, so walk its centre line instead and measure
+    out to the nearest bank on each side."""
+    nodes, ways, rels = DATA
+    xmin, zmin = C.min(0) - margin; xmax, zmax = C.max(0) + margin
+    bank = []
+    for rid, (m, t) in rels.items():
+        if t.get("natural") == "water" and t.get("water") == "river":
+            for typ, ref, role in m:
+                if typ == "way" and ref in ways:
+                    bank += [proj(*nodes[n], o) for n in ways[ref][0] if n in nodes]
+    if not bank:
+        return []
+    bank = np.array(bank)
+    polys = []
+    for wid, (nd, t) in ways.items():
+        if t.get("waterway") != "river" or (t.get("name:en") or t.get("name") or "") != "Chao Phraya River":
+            continue
+        P = np.array([proj(*nodes[n], o) for n in nd if n in nodes])
+        if len(P) < 2 or not ((P[:, 0] > xmin) & (P[:, 0] < xmax) & (P[:, 1] > zmin) & (P[:, 1] < zmax)).any():
+            continue
+        d0 = P[1] - P[0]; d1 = P[-1] - P[-2]  # overlap the next piece a little
+        P = np.vstack([P[0] - d0 / np.linalg.norm(d0) * 25, P, P[-1] + d1 / np.linalg.norm(d1) * 25])
+        P = resample(P, 15, False)
+        L_, R_, N_ = [], [], []
+        for i in range(len(P)):
+            t_ = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; t_ = t_ / (np.linalg.norm(t_) + 1e-9); n_ = np.array([t_[1], -t_[0]])
+            v = bank - P[i]; near = np.abs(v @ t_) < 25
+            a = v[near] @ n_
+            l = a[a > 0].min() if (a > 0).any() else 170; r = -a[a < 0].max() if (a < 0).any() else 170
+            L_.append(min(max(l, 40), 450)); R_.append(min(max(r, 40), 450)); N_.append(n_)
+        k = np.ones(5) / 5  # smooth the bank distances so the shore is not jagged
+        L_ = np.convolve(np.pad(L_, 2, mode="edge"), k, "valid"); R_ = np.convolve(np.pad(R_, 2, mode="edge"), k, "valid")
+        left = [P[i] + N_[i] * L_[i] for i in range(len(P))]; right = [P[i] - N_[i] * R_[i] for i in range(len(P))]
+        polys.append(np.round(np.array(left + right[::-1]), 1).tolist())
+    return polys
+
+
+def inside(pt, poly):
+    x, z = pt; c = False; n = len(poly)
+    for i in range(n):
+        x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % n]
+        if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / (z2 - z1 + 1e-12) + x1:
+            c = not c
+    return c
+
+
 def laps_for(L):
     return 3 if L < 2600 else 2 if L < 4600 else 1
 
@@ -230,6 +278,10 @@ def main():
         L = float(np.sum(np.linalg.norm(np.diff(np.vstack([C, C[:1]]), axis=0), axis=1)))
         gap = self_gap(C, c["half"])
         B, W, G, Rl = collect(C, o, c["half"])
+        rv = river_polys(C, o)
+        if rv:
+            W += rv
+            B = [b for b in B if not any(inside(np.mean(b["p"], axis=0), r) for r in rv)]
         data = {k: c[k] for k in ("id", "name", "th", "half", "theme")}
         data.update(type="circuit", laps=laps_for(L), length=round(L), origin=[round(o[0], 6), round(o[1], 6)], path=np.round(C, 2).tolist(),
                     buildings=B, water=W, green=G, rail=Rl, attribution="Map data © OpenStreetMap contributors, ODbL")
