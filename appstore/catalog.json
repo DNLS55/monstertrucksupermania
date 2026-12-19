@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-19T15:39:07Z",
+  "updated": "2026-12-19T16:08:04Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -9,12 +9,12 @@
       "summary": "Kart racing round ten real Bangkok circuits with the family as 3D drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom, Silom–Sathorn, Yaowarat, Charoen Krung, the Grand Palace and Ratchadamnoen. Up to 4 players.",
       "banner": "art/th.family.bangkokkart.png",
       "apk": "apks/th.family.bangkokkart.apk",
-      "versionCode": 18,
-      "versionName": "3.0.18",
-      "sha256": "bfb2a5716f8f8b1942bdf082fc644ae38f5d8e8a9a401f6457ac42b690a8a604",
-      "size": 10686492,
-      "changes": "Smoother sound: the music is now pre-recorded, so it no longer cuts out, and the sound restarts itself if the TV pauses it. Synthwave with a Thai ranat and ching cymbals. Every course is now a circuit round real streets, with four new ones: Silom–Sathorn past Mahanakhon, Charoen Krung, the Grand Palace and Ratchadamnoen. 3D drivers in helmets with your faces. Faster graphics.",
-      "source": "ea5ebb8a9a284bdf22b4512f2f3ae019dd46e43c1617d57bea609891b135a5f8",
+      "versionCode": 21,
+      "versionName": "3.0.21",
+      "sha256": "92f5d52ddfb9543264a03f93647be9a376266724a082f0646d5bf47a2db77d47",
+      "size": 10764388,
+      "changes": "Real Bangkok landmarks: Mahanakhon, State Tower, ICONSIAM, the Grand Palace and Wat Phra Kaew, Wat Pho, Democracy Monument, Golden Mount and more. 7-Elevens on the streets. Evening aerobics and monitor lizards in Lumpini. Chilli Super Boost and Durian Stink Attack. Every track is now a circuit. Smoother sound.",
+      "source": "4362664efeb2a5c2ee851ac596a1e8eb8d8b4e01d7a2eb97a6dab81d6043e34b",
       "published": "2026-12-19"
     },
     {
