@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode and versionName are set by build-apk.sh -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="th.family.bangkokkart"
-    android:versionCode="1"
-    android:versionName="1.0">
+    package="th.family.bangkokkart">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />

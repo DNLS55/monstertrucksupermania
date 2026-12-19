@@ -92,6 +92,10 @@ On the Bravia: **Settings → System → About**, then select **Android TV OS bu
 
 ### 3. Install
 
+**Best: Family Apps.** The family app store installs Bangkok Kart and keeps it up to date from the TV itself. Set it up once from a Mac – see [`appstore/README.md`](../appstore/README.md). The newest APK is always at `appstore/apks/th.family.bangkokkart.apk`.
+
+Other ways:
+
 **Easiest:** install *Send files to TV* on both the TV and a phone, send `BangkokKart.apk` to the TV, open it there and choose **Install**.
 
 **With adb from a computer:** on the TV, turn on **Settings → System → Developer options → USB debugging** (on Google TV this also enables network debugging), find the TV's IP address under **Settings → Network & Internet**, then run (replace the address with your TV's):

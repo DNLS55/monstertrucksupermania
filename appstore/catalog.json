@@ -1,0 +1,36 @@
+{
+  "format": "family-apps",
+  "version": 1,
+  "updated": "2026-12-19T14:57:55Z",
+  "apps": [
+    {
+      "id": "th.family.bangkokkart",
+      "name": "Bangkok Kart",
+      "summary": "Kart racing through Bangkok with the family as drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom and Yaowarat. Up to 4 players.",
+      "banner": "art/th.family.bangkokkart.png",
+      "apk": "apks/th.family.bangkokkart.apk",
+      "versionCode": 14,
+      "versionName": "2.0.14",
+      "sha256": "b0d9d187c94ac899c954b6fb62843a6e59f1c45169b3ff88966408f7fe4042be",
+      "size": 4087015,
+      "changes": "Now installed and updated by Family Apps. Same game as before: rides, Bangkok time of day, synthwave music, controllers screen.",
+      "source": "d5cd41b153ba4df21011076c85f20a7c94419b4d55f00142025607d7cf56a34e",
+      "published": "2026-12-19"
+    },
+    {
+      "id": "th.family.appstore",
+      "name": "Family Apps",
+      "summary": "This app: installs and updates the family's games on the TV.",
+      "banner": "art/th.family.appstore.png",
+      "apk": "apks/th.family.appstore.apk",
+      "versionCode": 15,
+      "versionName": "1.0.15",
+      "sha256": "8a2b2541e6530408c7f0a281f1724f56908736974b64b987f850fde2e093a361",
+      "size": 238588,
+      "changes": "First version.",
+      "source": "7ebbb5640ed686c249730ba591de5b4dd23323631e76095fb7e8cd3a79c692a8",
+      "published": "2026-12-19"
+    }
+  ],
+  "play": []
+}

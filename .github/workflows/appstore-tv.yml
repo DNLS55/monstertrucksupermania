@@ -1,0 +1,36 @@
+name: Family Apps (Google TV app store)
+
+on:
+  push:
+    paths: ['appstore/**', '.github/workflows/appstore-tv.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build Family Apps and check the catalogue
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android platform and build tools
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Check the catalogue
+        run: python3 appstore/tools/publish.py --check
+      - name: Check the updater script
+        run: bash -n appstore/tools/tv-update.sh
+      - name: Build APK
+        run: appstore/android/build-apk.sh "$RUNNER_TEMP/apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FamilyApps-apk
+          path: ${{ runner.temp }}/apk/FamilyApps.apk
+          if-no-files-found: error

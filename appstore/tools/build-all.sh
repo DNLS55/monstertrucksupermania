@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Builds every family app whose files changed since it was last published, and puts it in the catalogue.
+# Then commit and push appstore/ — the TVs see the update the next time Family Apps checks.
+#   appstore/tools/build-all.sh                 only apps that changed
+#   FORCE=1 appstore/tools/build-all.sh         rebuild everything
+#   KART_CHANGES="New course" STORE_CHANGES="..." appstore/tools/build-all.sh   text for "What is new"
+# Needs ANDROID_HOME (Android SDK with build-tools and platform 35) and JDK 17+.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PUB="$ROOT/appstore/tools/publish.py"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+# app: package, build script, built APK name, source folders, summary, changes
+build() {
+  local pkg="$1" script="$2" apk="$3" summary="$4" changes="$5"; shift 5
+  if [ -z "${FORCE:-}" ] && python3 "$PUB" --same-source "$pkg" "$@"; then
+    echo "== $pkg: unchanged, skipped"
+    return
+  fi
+  # version code: the commit count, but always above what was published before
+  local count published
+  count="$(git -C "$ROOT" rev-list --count HEAD)"
+  published="$(python3 -c 'import json,sys; print(next((a["versionCode"] for a in json.load(open(sys.argv[1]))["apps"] if a["id"]==sys.argv[2]), 0))' "$ROOT/appstore/catalog.json" "$pkg" 2>/dev/null || echo 0)"
+  export VERSION_CODE=$(( count > published ? count : published + 1 ))
+  echo "== $pkg: building version $VERSION_CODE"
+  "$script" "$TMP/$pkg" > "$TMP/$pkg.log" 2>&1 || { cat "$TMP/$pkg.log"; exit 1; }
+  unset VERSION_CODE
+  python3 "$PUB" "$TMP/$pkg/$apk" --source "$@" --summary "$summary" \
+    --banner "$ROOT/appstore/art/$pkg.png" ${changes:+--changes "$changes"}
+}
+
+build th.family.bangkokkart "$ROOT/bangkok-kart/android/build-apk.sh" BangkokKart.apk \
+  "Kart racing through Bangkok with the family as drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom and Yaowarat. Up to 4 players." \
+  "${KART_CHANGES:-}" "$ROOT/bangkok-kart/web" "$ROOT/bangkok-kart/android"
+
+build th.family.appstore "$ROOT/appstore/android/build-apk.sh" FamilyApps.apk \
+  "This app: installs and updates the family's games on the TV." \
+  "${STORE_CHANGES:-}" "$ROOT/appstore/android"
+
+python3 "$PUB" --check
