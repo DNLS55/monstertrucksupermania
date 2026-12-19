@@ -62,3 +62,7 @@ scripts/         renderer build, fixture generation, sample download
 ```
 
 Third-party components and licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Also in this repository: Rahoot
+
+[`rahoot/`](rahoot/README.md) holds **Rahoot**, a rabbit-in-the-moon live quiz game with a leaderboard, as a Mac app and a web app.

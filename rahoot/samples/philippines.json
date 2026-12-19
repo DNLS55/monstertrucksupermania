@@ -1,0 +1,325 @@
+{
+  "id": "sample-philippines",
+  "title": "Mabuhay! The Philippines Quiz",
+  "description": "History, people and pop culture, politics, food, geography and fun facts about the Philippines.",
+  "questions": [
+    {
+      "type": "poll",
+      "text": "Warm-up poll: which Filipino food would you try first?",
+      "time": 20,
+      "points": "none",
+      "answers": [
+        { "text": "Adobo" },
+        { "text": "Halo-halo" },
+        { "text": "Lechon" },
+        { "text": "Balut" }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "History: who is the national hero of the Philippines, executed by the Spanish in 1896?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Andrés Bonifacio", "correct": false },
+        { "text": "José Rizal", "correct": true },
+        { "text": "Emilio Aguinaldo", "correct": false },
+        { "text": "Apolinario Mabini", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "History: in 1521, which explorer reached the islands and was killed at the Battle of Mactan?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Christopher Columbus", "correct": false },
+        { "text": "Vasco da Gama", "correct": false },
+        { "text": "Ferdinand Magellan", "correct": true },
+        { "text": "Miguel López de Legazpi", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "History: the Philippines is named after a Spanish king. Which one?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Philip II", "correct": true },
+        { "text": "Charles V", "correct": false },
+        { "text": "Ferdinand II", "correct": false },
+        { "text": "Alfonso XIII", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "History: Philippine independence from Spain was declared in Kawit, Cavite, on 12 June of which year?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "1521", "correct": false },
+        { "text": "1872", "correct": false },
+        { "text": "1898", "correct": true },
+        { "text": "1946", "correct": false }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "History: the 1986 People Power Revolution took place mainly along EDSA in Metro Manila.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": true },
+        { "text": "False", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Population: roughly how many people live in the Philippines?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "About 30 million", "correct": false },
+        { "text": "About 60 million", "correct": false },
+        { "text": "About 110 million", "correct": true },
+        { "text": "About 250 million", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Pop culture: Manny Pacquiao became world famous in which sport?",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "Basketball", "correct": false },
+        { "text": "Boxing", "correct": true },
+        { "text": "Billiards", "correct": false },
+        { "text": "Badminton", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Pop culture: which Filipina was crowned Miss Universe 2018?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Pia Wurtzbach", "correct": false },
+        { "text": "Gloria Diaz", "correct": false },
+        { "text": "Catriona Gray", "correct": true },
+        { "text": "Margarita Moran", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Pop culture: which Filipino singer became the lead vocalist of the American band Journey in 2007?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Arnel Pineda", "correct": true },
+        { "text": "Gary Valenciano", "correct": false },
+        { "text": "Bamboo Mañalac", "correct": false },
+        { "text": "Ely Buendia", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Pop culture: Lea Salonga won a Tony Award for her leading role in which musical?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Les Misérables", "correct": false },
+        { "text": "Cats", "correct": false },
+        { "text": "Aladdin", "correct": false },
+        { "text": "Miss Saigon", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Politics: what is the capital city of the Philippines?",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "Quezon City", "correct": false },
+        { "text": "Manila", "correct": true },
+        { "text": "Cebu City", "correct": false },
+        { "text": "Davao City", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Politics: who was the first woman to become President of the Philippines?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Corazon Aquino", "correct": true },
+        { "text": "Gloria Macapagal Arroyo", "correct": false },
+        { "text": "Imelda Marcos", "correct": false },
+        { "text": "Leni Robredo", "correct": false }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "Politics: under the 1987 Constitution, the President serves one six-year term and cannot be re-elected.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": true },
+        { "text": "False", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Politics: who won the 2022 presidential election?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Rodrigo Duterte", "correct": false },
+        { "text": "Leni Robredo", "correct": false },
+        { "text": "Benigno Aquino III", "correct": false },
+        { "text": "Ferdinand Marcos Jr.", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Food: which dish, often called the national dish, is braised in vinegar, soy sauce, garlic and bay leaves?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Sinigang", "correct": false },
+        { "text": "Adobo", "correct": true },
+        { "text": "Kare-kare", "correct": false },
+        { "text": "Lechon", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Food: the name of the shaved-ice dessert halo-halo literally means…",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Ice-ice", "correct": false },
+        { "text": "Sweet-sweet", "correct": false },
+        { "text": "Mix-mix", "correct": true },
+        { "text": "Cold-cold", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Food: what is balut?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "A fertilised duck egg", "correct": true },
+        { "text": "Fermented shrimp paste", "correct": false },
+        { "text": "A purple yam jam", "correct": false },
+        { "text": "A steamed rice cake", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Food: the mascot of Jollibee, the Filipino fast-food chain, is a…",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "Chicken", "correct": false },
+        { "text": "Carabao", "correct": false },
+        { "text": "Rabbit", "correct": false },
+        { "text": "Bee", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Geography: about how many islands make up the Philippines?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "About 700", "correct": false },
+        { "text": "About 2,000", "correct": false },
+        { "text": "More than 7,600", "correct": true },
+        { "text": "More than 20,000", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Geography: the three main island groups are Luzon, the Visayas and…",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "Palawan", "correct": false },
+        { "text": "Mindanao", "correct": true },
+        { "text": "Mindoro", "correct": false },
+        { "text": "Samar", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Geography: what is the highest mountain in the Philippines?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Mayon Volcano", "correct": false },
+        { "text": "Mount Pulag", "correct": false },
+        { "text": "Taal Volcano", "correct": false },
+        { "text": "Mount Apo", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Geography: the famous Chocolate Hills are on which island?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Bohol", "correct": true },
+        { "text": "Cebu", "correct": false },
+        { "text": "Palawan", "correct": false },
+        { "text": "Siargao", "correct": false }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "Fun fact: Filipino, the national language, is based mainly on Tagalog.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": true },
+        { "text": "False", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Fun fact: the first jeepneys were built from what?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Old Spanish carriages", "correct": false },
+        { "text": "US military jeeps left after World War II", "correct": true },
+        { "text": "Japanese delivery vans", "correct": false },
+        { "text": "Retired Manila trams", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Fun fact: which bird replaced the maya as the national bird in 1995?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Philippine cockatoo", "correct": false },
+        { "text": "Philippine eagle", "correct": true },
+        { "text": "Rufous hornbill", "correct": false },
+        { "text": "Palawan peacock-pheasant", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Double points finale! The Filipino greeting “Mabuhay!” literally means…",
+      "time": 20,
+      "points": "double",
+      "answers": [
+        { "text": "Thank you!", "correct": false },
+        { "text": "Delicious!", "correct": false },
+        { "text": "Long live!", "correct": true },
+        { "text": "See you later!", "correct": false }
+      ]
+    }
+  ]
+}
