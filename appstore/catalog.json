@@ -1,20 +1,20 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-19T14:57:55Z",
+  "updated": "2026-12-19T15:39:07Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
       "name": "Bangkok Kart",
-      "summary": "Kart racing through Bangkok with the family as drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom and Yaowarat. Up to 4 players.",
+      "summary": "Kart racing round ten real Bangkok circuits with the family as 3D drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom, Silom–Sathorn, Yaowarat, Charoen Krung, the Grand Palace and Ratchadamnoen. Up to 4 players.",
       "banner": "art/th.family.bangkokkart.png",
       "apk": "apks/th.family.bangkokkart.apk",
-      "versionCode": 14,
-      "versionName": "2.0.14",
-      "sha256": "b0d9d187c94ac899c954b6fb62843a6e59f1c45169b3ff88966408f7fe4042be",
-      "size": 4087015,
-      "changes": "Now installed and updated by Family Apps. Same game as before: rides, Bangkok time of day, synthwave music, controllers screen.",
-      "source": "d5cd41b153ba4df21011076c85f20a7c94419b4d55f00142025607d7cf56a34e",
+      "versionCode": 18,
+      "versionName": "3.0.18",
+      "sha256": "bfb2a5716f8f8b1942bdf082fc644ae38f5d8e8a9a401f6457ac42b690a8a604",
+      "size": 10686492,
+      "changes": "Smoother sound: the music is now pre-recorded, so it no longer cuts out, and the sound restarts itself if the TV pauses it. Synthwave with a Thai ranat and ching cymbals. Every course is now a circuit round real streets, with four new ones: Silom–Sathorn past Mahanakhon, Charoen Krung, the Grand Palace and Ratchadamnoen. 3D drivers in helmets with your faces. Faster graphics.",
+      "source": "ea5ebb8a9a284bdf22b4512f2f3ae019dd46e43c1617d57bea609891b135a5f8",
       "published": "2026-12-19"
     },
     {
