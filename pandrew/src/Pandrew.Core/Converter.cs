@@ -15,6 +15,9 @@ public sealed class ConvertOptions
     public required string Output { get; init; }
 }
 
+/// <summary>A photo to convert, with an extra clockwise rotation chosen by the user.</summary>
+public readonly record struct PhotoJob(string Path, int Rotation = 0);
+
 public readonly record struct ConvertProgress(int Done, int Total, string CurrentFile);
 
 public sealed class ConvertResult
@@ -27,8 +30,13 @@ public sealed class ConvertResult
 public static class Converter
 {
     public static ConvertResult Run(IReadOnlyList<string> inputs, ConvertOptions o,
+        IProgress<ConvertProgress>? progress = null, CancellationToken ct = default) =>
+        Run(inputs.Select(p => new PhotoJob(p)).ToList(), o, progress, ct);
+
+    public static ConvertResult Run(IReadOnlyList<PhotoJob> jobs, ConvertOptions o,
         IProgress<ConvertProgress>? progress = null, CancellationToken ct = default)
     {
+        var inputs = jobs.Select(j => j.Path).ToList();
         var result = new ConvertResult();
         if (inputs.Count == 0) return result;
 
@@ -45,7 +53,7 @@ public static class Converter
                     {
                         ct.ThrowIfCancellationRequested();
                         progress?.Report(new ConvertProgress(i, inputs.Count, Path.GetFileName(inputs[i])));
-                        try { pdf.AddJpegPage(Imaging.Prepare(inputs[i], o.Quality), o.PageSize, o.MarginPt); }
+                        try { pdf.AddJpegPage(Imaging.Prepare(inputs[i], o.Quality, jobs[i].Rotation), o.PageSize, o.MarginPt); }
                         catch (Exception ex) when (ex is not OperationCanceledException) { result.Failed.Add((inputs[i], Friendly(ex))); }
                     }
                     if (pdf.PageCount == 0) { fs.Close(); File.Delete(tmp); return result; }
@@ -72,7 +80,7 @@ public static class Converter
                 string tmp = target + ".part";
                 try
                 {
-                    var img = Imaging.Prepare(inputs[i], o.Quality);
+                    var img = Imaging.Prepare(inputs[i], o.Quality, jobs[i].Rotation);
                     using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
                     {
                         var pdf = new PdfWriter(fs, Path.GetFileNameWithoutExtension(target));

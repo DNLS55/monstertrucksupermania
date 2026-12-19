@@ -117,9 +117,10 @@ public static class Imaging
     }
 
     /// <summary>Decodes any supported photo and re-encodes it as a baseline 8-bit sRGB JPEG.</summary>
-    public static PreparedImage Prepare(string path, PdfQuality quality = PdfQuality.Balanced)
+    public static PreparedImage Prepare(string path, PdfQuality quality = PdfQuality.Balanced, int rotation = 0)
     {
         using var img = Load(path);
+        Rotate(img, rotation);
         uint maxSide = quality switch { PdfQuality.Balanced => 3000u, PdfQuality.Small => 1600u, _ => 0u };
         if (maxSide > 0 && Math.Max(img.Width, img.Height) > maxSide)
             img.Resize(new MagickGeometry(maxSide, maxSide));
@@ -127,12 +128,19 @@ public static class Imaging
     }
 
     /// <summary>A smaller JPEG for on-screen previews and thumbnails.</summary>
-    public static PreparedImage Preview(string path, uint maxSide)
+    public static PreparedImage Preview(string path, uint maxSide, int rotation = 0)
     {
         using var img = Load(path);
+        Rotate(img, rotation);
         if (Math.Max(img.Width, img.Height) > maxSide)
             img.Thumbnail(new MagickGeometry(maxSide, maxSide));
         return Encode(img, 88);
+    }
+
+    private static void Rotate(MagickImage img, int degrees)
+    {
+        int d = ((degrees % 360) + 360) % 360;
+        if (d != 0) img.Rotate(d);
     }
 
     private static PreparedImage Encode(MagickImage img, uint q)
