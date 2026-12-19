@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { normaliseQuiz, ID_RE } = require('./quiz-schema');
 
+const LEGACY_SAMPLES = ['sample-moon-rabbit-trivia', 'sample-rahoot-tour'];
+
 class QuizStore {
   constructor(dir) {
     this.dir = dir;
@@ -17,21 +19,37 @@ class QuizStore {
     return path.join(this.dir, `${id}.json`);
   }
 
-  /** Copy the bundled sample quizzes in once, the first time this folder is used. */
+  /**
+   * Copy in each bundled sample quiz once. The `.seeded` file lists the samples already offered, so a sample
+   * added in a later version still reaches an existing library, and one the user deleted does not come back.
+   */
   seed(samplesDir) {
+    if (!samplesDir || !fs.existsSync(samplesDir)) return;
     const marker = path.join(this.dir, '.seeded');
-    if (fs.existsSync(marker) || !samplesDir || !fs.existsSync(samplesDir)) return;
-    for (const name of fs.readdirSync(samplesDir)) {
+    let seen = [];
+    if (fs.existsSync(marker)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(marker, 'utf8'));
+        seen = Array.isArray(parsed) ? parsed : LEGACY_SAMPLES.slice();
+      } catch {
+        seen = LEGACY_SAMPLES.slice(); // 1.0.0 wrote a date here, after seeding its two samples
+      }
+    }
+    let changed = !fs.existsSync(marker);
+    for (const name of fs.readdirSync(samplesDir).sort()) {
       if (!name.endsWith('.json')) continue;
       try {
         const raw = JSON.parse(fs.readFileSync(path.join(samplesDir, name), 'utf8'));
         const { quiz } = normaliseQuiz(raw);
-        if (quiz && !fs.existsSync(this.file(quiz.id))) this.write(quiz);
+        if (!quiz || seen.includes(quiz.id)) continue;
+        if (!fs.existsSync(this.file(quiz.id))) this.write(quiz);
+        seen.push(quiz.id);
+        changed = true;
       } catch {
         // A broken sample should never stop the app from starting.
       }
     }
-    fs.writeFileSync(marker, new Date().toISOString());
+    if (changed) fs.writeFileSync(marker, JSON.stringify(seen, null, 2));
   }
 
   write(quiz) {

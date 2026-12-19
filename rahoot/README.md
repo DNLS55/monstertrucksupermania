@@ -55,7 +55,7 @@ When asked whether Rahoot may accept incoming network connections, click **Allow
 
 ### Running a game
 
-1. Open Rahoot. Your quizzes appear (two samples are included: *Moon Rabbit Trivia* and *Rahoot Tour*).
+1. Open Rahoot. Your quizzes appear (three samples are included: *Moon Rabbit Trivia*, *Mabuhay! The Philippines Quiz* and *Rahoot Tour*).
 2. Click **▶ Host** on a quiz, then **Open the lobby**. Put the window on the projector (**F** for full screen).
 3. Players on the **same Wi-Fi** open the address shown (for example `192.168.1.20:3456`) or scan the QR code,
    and type the PIN.
@@ -118,7 +118,7 @@ rahoot/
   server/      game engine (game.js), scoring rules, quiz validation and storage, HTTP + Socket.IO server
   public/      host and player pages (plain ES modules, no build step), styles, mascot
   electron/    the Mac app: starts the server and opens the host window
-  samples/     quizzes copied into a new library on first run
+  samples/     bundled quizzes; each is copied into a library once, including libraries made by older versions
   test/        unit tests and whole games played over real sockets
   scripts/     browser end-to-end test, icon renderer
 ```

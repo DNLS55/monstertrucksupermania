@@ -65,3 +65,31 @@ test('CSV cells are quoted and formula-like names are neutralised', () => {
   assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
   assert.equal(csvCell(42), '42');
 });
+
+test('new bundled samples reach an existing library; deleted samples stay deleted', () => {
+  const os = require('node:os');
+  const { QuizStore } = require('../server/quiz-store');
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'rahoot-seed-'));
+  const samples = fs.mkdtempSync(path.join(os.tmpdir(), 'rahoot-samples-'));
+  const sample = (id) => JSON.stringify({ id, title: id, questions: [q()] });
+  try {
+    fs.writeFileSync(path.join(samples, 'a.json'), sample('a'));
+    const store = new QuizStore(lib);
+    store.seed(samples);
+    assert.deepEqual(store.list().map((x) => x.id), ['a']);
+    store.remove('a');
+    fs.writeFileSync(path.join(samples, 'b.json'), sample('b'));
+    store.seed(samples);
+    assert.deepEqual(store.list().map((x) => x.id), ['b'], 'b added, a not restored');
+    // A library made by version 1.0.0 (date in the marker) gets only the new sample.
+    const old = fs.mkdtempSync(path.join(os.tmpdir(), 'rahoot-old-'));
+    fs.writeFileSync(path.join(old, '.seeded'), '2026-12-19T10:00:00.000Z');
+    fs.writeFileSync(path.join(samples, 'moon.json'), sample('sample-moon-rabbit-trivia'));
+    new QuizStore(old).seed(samples);
+    assert.deepEqual(new QuizStore(old).list().map((x) => x.id).sort(), ['a', 'b']);
+    fs.rmSync(old, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(lib, { recursive: true, force: true });
+    fs.rmSync(samples, { recursive: true, force: true });
+  }
+});
