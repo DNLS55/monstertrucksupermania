@@ -15,6 +15,8 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 from pypdf import PdfReader
 
 pillow_heif.register_heif_opener()
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 SUPPORTED = {".heic", ".heif", ".hif", ".avif", ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".gif", ".bmp"}
 
 

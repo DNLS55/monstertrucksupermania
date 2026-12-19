@@ -66,7 +66,7 @@ internal sealed class ChickScene : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Color.FromArgb(30, 20, 14);
         var wears = new[] { Wear.Shades, Wear.None, Wear.Hat, Wear.None, Wear.BowTie, Wear.Beret };
-        float[] xs = { 0.18f, 0.36f, 0.52f, 0.68f, 0.84f, 0.27f };
+        float[] xs = { 0.12f, 0.3f, 0.47f, 0.63f, 0.8f, 0.4f };
         for (int i = 0; i < 6; i++)
         {
             _chicks.Add(new Chick
@@ -109,9 +109,9 @@ internal sealed class ChickScene : Control
             {
                 X = 0.5f + (float)(_rng.NextDouble() - 0.5) * 0.3f, Y = 0.55f,
                 Vx = (float)(_rng.NextDouble() - 0.5) * 0.6f, Vy = -0.4f - (float)_rng.NextDouble() * 0.5f,
-                Life = 2.5f, Glyph = "●", Size = 4 + (float)_rng.NextDouble() * 4,
-                Color = _rng.Next(3) switch { 0 => Theme.Amber, 1 => Color.FromArgb(255, 240, 170), _ => Color.White },
-                Spin = (float)(_rng.NextDouble() - 0.5) * 6,
+                Life = 2.5f, Glyph = "●", Size = 5 + (float)_rng.NextDouble() * 5,
+                Color = _rng.Next(5) switch { 0 => Theme.Amber, 1 => Theme.Orange, 2 => Color.FromArgb(90, 140, 255), 3 => Color.FromArgb(255, 240, 170), _ => Color.White },
+                Spin = (float)(_rng.NextDouble() - 0.5) * 720,
             });
         }
     }
@@ -337,8 +337,13 @@ internal sealed class ChickScene : Control
                 int alpha = (int)(255 * Math.Clamp(f.Life / 1.2f, 0, 1));
                 if (f.Glyph == "●")
                 {
+                    var cs = g.Save();
+                    g.TranslateTransform(f.X * w, f.Y * h);
+                    g.RotateTransform(f.Angle);
+                    g.ScaleTransform(1, (float)Math.Abs(Math.Cos(f.Angle * Math.PI / 90)) + 0.15f);
                     using var b = new SolidBrush(Color.FromArgb(alpha, f.Color));
-                    g.FillEllipse(b, f.X * w - f.Size / 2, f.Y * h - f.Size / 2, f.Size, f.Size * 0.6f);
+                    g.FillRectangle(b, -f.Size / 2, -f.Size * 0.3f, f.Size, f.Size * 0.6f);
+                    g.Restore(cs);
                     continue;
                 }
                 var st = g.Save();
@@ -394,7 +399,7 @@ internal sealed class ChickScene : Control
 
     private void DrawChick(Graphics g, Chick c, int w, int h, float ground)
     {
-        float s = Math.Min(w, h) * 0.075f * c.Size;
+        float s = ChickSize(w, h, c);
         var (bob, tilt) = Dance(c);
         float cx = c.X * w;
         float lift = c.Hop * s * 1.3f + bob * s;
@@ -539,13 +544,16 @@ internal sealed class ChickScene : Control
         g.FillPath(pgb, path);
     }
 
+    private static float ChickSize(int w, int h, Chick c) => Math.Min(w * 0.058f, h * 0.075f) * c.Size;
+
     private void DrawBubble(Graphics g, Chick c, int w, int h, float ground)
     {
-        float s = Math.Min(w, h) * 0.075f * c.Size;
+        float s = ChickSize(w, h, c);
+        int stagger = _chicks.IndexOf(c) % 2;
         using var font = Theme.SemiFont(Math.Max(7.5f, s * 0.32f));
         var size = g.MeasureString(c.Bubble!, font);
         float bx = Math.Clamp(c.X * w - size.Width / 2, 4, w - size.Width - 12);
-        float by = ground - s * 3.6f - size.Height - c.Hop * s * 1.3f;
+        float by = ground - s * 3.6f - size.Height - c.Hop * s * 1.3f - stagger * (size.Height + 12);
         int alpha = (int)(255 * Math.Clamp(c.BubbleT / 0.4f, 0, 1));
         var rect = new RectangleF(bx - 6, by - 3, size.Width + 12, size.Height + 6);
         using var path = Theme.Rounded(rect, 9);

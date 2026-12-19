@@ -25,9 +25,9 @@ internal sealed class MainForm : Form
     private readonly LinkLabel _openLink = new() { AutoSize = true, Text = "Open PDF", Visible = false, Font = Theme.SemiFont(9), LinkColor = Theme.Blue, Padding = new Padding(8, 6, 0, 0) };
     private readonly LinkLabel _folderLink = new() { AutoSize = true, Text = "Show in folder", Visible = false, Font = Theme.SemiFont(9), LinkColor = Theme.Blue, Padding = new Padding(8, 6, 0, 0) };
     private readonly FlatButton _play = new("▶  Play", Theme.Blue, Color.White);
-    private readonly FlatButton _next = new("Next tune ⏭", Color.FromArgb(48, 48, 54), Color.White);
-    private readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = 120, AutoSize = false, Height = 26 };
-    private readonly CheckBox _vinyl = new() { Text = "Vinyl crackle", ForeColor = Color.FromArgb(200, 200, 200), AutoSize = true, Font = Theme.TextFont(8.5f), Padding = new Padding(0, 4, 0, 0) };
+    private readonly FlatButton _next = new("Next ⏭", Color.FromArgb(48, 48, 54), Color.White);
+    private readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = 96, AutoSize = false, Height = 26 };
+    private readonly CheckBox _vinyl = new() { Text = "Vinyl", ForeColor = Color.FromArgb(200, 200, 200), AutoSize = true, Font = Theme.TextFont(8.5f), Padding = new Padding(0, 4, 0, 0) };
     private readonly FlatButton _chicksTab = new("Hot chicks", Theme.Amber, Theme.Ink, 9);
     private readonly FlatButton _slidesTab = new("My slideshow…", Color.FromArgb(70, 50, 36), Color.White, 9);
     private readonly ThumbLoader _thumbs;
@@ -36,6 +36,7 @@ internal sealed class MainForm : Form
     private CancellationTokenSource? _work;
     private int _previewVersion;
     private string? _lastOutput;
+    private Panel _left = null!, _right = null!;
     private int _dragFrom = -1;
     private Point _dragStart;
 
@@ -47,7 +48,7 @@ internal sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
         BackColor = Theme.Paper;
-        MinimumSize = new Size(1000, 640);
+        MinimumSize = new Size(940, 620);
         Size = new Size(1320, 820);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
@@ -81,7 +82,7 @@ internal sealed class MainForm : Form
         _header.Height = 118;
 
         // Left: the photo list.
-        var left = new Panel { Dock = DockStyle.Left, Width = 340, BackColor = Theme.PaperDark, Padding = new Padding(10, 10, 6, 10) };
+        var left = _left = new Panel { Dock = DockStyle.Left, Width = 340, BackColor = Theme.PaperDark, Padding = new Padding(10, 10, 6, 10) };
         var addBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false, BackColor = Theme.PaperDark };
         var add = new FlatButton("+ Add photos", Theme.Blue, Color.White, 9.5f);
         var addFolder = new FlatButton("+ Folder", Theme.Blue, Color.White, 9.5f);
@@ -91,17 +92,18 @@ internal sealed class MainForm : Form
         var listTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "YOUR PHOTOS – in PDF page order", Font = Theme.SemiFont(8), ForeColor = Theme.Muted, Padding = new Padding(2, 8, 0, 0) };
         var editBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, WrapContents = false, BackColor = Theme.PaperDark, Padding = new Padding(0, 8, 0, 0) };
         var grey = Color.FromArgb(70, 68, 62);
-        var up = new FlatButton("▲", grey, Color.White);
-        var down = new FlatButton("▼", grey, Color.White);
-        var rotate = new FlatButton("⟳ Rotate", grey, Color.White);
-        var remove = new FlatButton("Remove", grey, Color.White);
-        var clear = new FlatButton("Clear", grey, Color.White);
+        var up = new FlatButton("▲", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
+        var down = new FlatButton("▼", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
+        var rotate = new FlatButton("⟳ Rotate", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
+        var remove = new FlatButton("✕ Remove", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
+        var clear = new FlatButton("Clear", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
         up.Click += (_, _) => MoveSelection(-1);
         down.Click += (_, _) => MoveSelection(1);
         rotate.Click += (_, _) => RotateSelected();
         remove.Click += (_, _) => RemoveSelected();
         clear.Click += (_, _) => { foreach (PhotoItem p in _list.Items) p.Thumb?.Dispose(); _list.Items.Clear(); UpdateState(); };
         var tips = new ToolTip();
+        tips.SetToolTip(clear, "Empty the list. Your photo files are not touched.");
         tips.SetToolTip(up, "Move up (Ctrl+↑)");
         tips.SetToolTip(down, "Move down (Ctrl+↓)");
         tips.SetToolTip(rotate, "Rotate 90° clockwise (Ctrl+R)");
@@ -116,7 +118,7 @@ internal sealed class MainForm : Form
         _list.ItemHeight = 68;
 
         // Right: chicks and music.
-        var right = new Panel { Dock = DockStyle.Right, Width = 410, BackColor = Theme.Ink };
+        var right = _right = new Panel { Dock = DockStyle.Right, Width = 410, BackColor = Theme.Ink };
         var tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, BackColor = Color.FromArgb(40, 26, 18), Padding = new Padding(8, 6, 0, 0), WrapContents = false };
         tabs.Controls.AddRange(new Control[] { _chicksTab, _slidesTab });
         var music = new Panel { Dock = DockStyle.Bottom, Height = 132, BackColor = Theme.Ink };
@@ -206,7 +208,7 @@ internal sealed class MainForm : Form
         _chicksTab.Click += (_, _) => { _scene.ShowChicks(); _settings.ShowSlideshow = false; Tabs(); };
         _slidesTab.Click += (_, _) => PickSlideshow();
 
-        _ui.Tick += (_, _) => { _now.Invalidate(); _scene.MusicPlaying = _player?.IsPlaying == true; };
+        _ui.Tick += (_, _) => { _now.Invalidate(); _scene.MusicPlaying = _fakeBand || _player?.IsPlaying == true; };
         _ui.Start();
 
         Shown += (_, _) =>
@@ -603,6 +605,31 @@ internal sealed class MainForm : Form
     {
         base.OnLoad(e);
         _list.ItemHeight = Math.Min(255, (int)(68 * DeviceDpi / 96f));
+        // Never open larger than the screen (small laptops, 1024×768, 150% scaling).
+        var wa = Screen.FromControl(this).WorkingArea;
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, wa.Width), Math.Min(MinimumSize.Height, wa.Height));
+        if (Width > wa.Width || Height > wa.Height)
+        {
+            Size = new Size(Math.Min(Width, wa.Width), Math.Min(Height, wa.Height));
+            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+        }
+        Proportions();
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        Proportions();
+    }
+
+    /// <summary>Side panels share the width sensibly on small and large windows.</summary>
+    private void Proportions()
+    {
+        if (_left is null || _right is null) return;
+        float k = DeviceDpi / 96f;
+        int w = ClientSize.Width;
+        _left.Width = (int)Math.Clamp(w * 0.27, 318 * k, 400 * k);
+        _right.Width = (int)Math.Clamp(w * 0.31, 330 * k, 480 * k);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -617,4 +644,19 @@ internal sealed class MainForm : Form
     internal void SelectIndex(int i) { if (i < _list.Items.Count) { _list.ClearSelected(); _list.SelectedIndex = i; } }
     internal bool ThumbsLoaded => _list.Items.Cast<PhotoItem>().All(p => p.Thumb is not null || p.Error is not null);
     internal void StartMusicForTest() { if (_player?.IsPlaying != true) ToggleMusic(); }
+
+    private bool _fakeBand;
+
+    /// <summary>Build machines have no sound card: let the chicks dance to a silent 138 bpm clock for the screenshot.</summary>
+    internal void FakeBandForTest()
+    {
+        if (_player?.IsPlaying == true) return;
+        var sw = Stopwatch.StartNew();
+        _fakeBand = true;
+        _scene.BeatClock = () => (sw.Elapsed.TotalSeconds, 138);
+        _now.Playing = true;
+        _now.Tune = "Pandrew’s Groove";
+        _now.Section = "The head (silent: no sound card here)";
+        _now.Invalidate();
+    }
 }

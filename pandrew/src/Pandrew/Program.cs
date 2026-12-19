@@ -76,7 +76,7 @@ internal static class SelfTest
             timer.Tick += (_, _) =>
             {
                 ticks++;
-                if (ticks == 1) form.StartMusicForTest();
+                if (ticks == 1) { form.StartMusicForTest(); form.FakeBandForTest(); }
                 if (ticks == 4) form.SelectIndex(2);
                 if (ticks >= 10 && (form.ThumbsLoaded || ticks > 40))
                 {
