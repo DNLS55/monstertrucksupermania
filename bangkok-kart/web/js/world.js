@@ -363,7 +363,7 @@ function addSigns(scene, course, track, spots, R, theme) {
   const atlas = signAtlas(theme);
   const geos = [];
   const proj = {};
-  const maxSigns = theme === 'chinatown' ? 260 : 160;
+  const maxSigns = theme === 'chinatown' ? 260 : theme === 'royal' ? 40 : 160;
   for (const sp of spots) {
     if (geos.length >= maxSigns) break;
     // façade edge nearest to the track

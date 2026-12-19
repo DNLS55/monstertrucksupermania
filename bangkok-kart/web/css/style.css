@@ -29,7 +29,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a2e; col
 .logo .th { font-size: 2em; color: #fff; filter: drop-shadow(0 0.06em 0 #1b1b2f); }
 .blink { font-size: 1.6em; animation: blink 1.1s infinite; text-shadow: 0 0.08em 0.25em #000, 0 0 0.6em rgba(0,0,0,0.8); }
 @keyframes blink { 50% { opacity: 0.35; } }
-.courses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8em; }
+.courses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6em; }
+.courses .cname { font-size: 0.85em; } .courses .cth { font-size: 0.8em; } .courses .cinfo { font-size: 0.7em; }
 .course { background: rgba(255, 255, 255, 0.1); border-radius: 0.8em; padding: 0.5em; text-align: center; border: 0.15em solid transparent; }
 .course.sel { border-color: #ffd23f; background: rgba(255, 210, 63, 0.25); transform: scale(1.03); }
 .course canvas { width: 100%; border-radius: 0.5em; display: block; }

@@ -14,10 +14,9 @@ import { logoSVG } from './logo.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
 import { openCropper } from './cropper.js';
 
-const COURSES = [
-  { id: 'lumpini', kind: 'Circuit' }, { id: 'siam', kind: 'Circuit' }, { id: 'chatuchak', kind: 'Circuit' },
-  { id: 'sukhumvit', kind: 'Point to point' }, { id: 'silom', kind: 'Point to point' }, { id: 'yaowarat', kind: 'Point to point' },
-];
+const COURSES = [ // every course is a circuit round real Bangkok streets (OpenStreetMap)
+  'lumpini', 'siam', 'chatuchak', 'sukhumvit', 'silom', 'silomsathorn', 'yaowarat', 'charoenkrung', 'grandpalace', 'ratchadamnoen',
+].map((id) => ({ id, kind: 'Circuit' }));
 const PCOL = ['#e63946', '#1d7bf2', '#2bb673', '#ffb703'];
 
 const $ = (s) => document.querySelector(s);
@@ -216,7 +215,7 @@ const SCREENS = {
     const render = () => {
       html(`<div class="panel wide"><h2>Choose a Bangkok route</h2><div class="courses">${COURSES.map((c, k) => {
         const d = courseData[c.id];
-        const info = d.type === 'circuit' ? `Circuit · ${(d.length / 1000).toFixed(1)} km lap` : `Point to point · ${(d.length / 1000).toFixed(1)} km`;
+        const info = `Circuit · ${(d.length / 1000).toFixed(1)} km lap`;
         return `<div class="course ${k === selCourse ? 'sel' : ''}"><canvas data-id="${c.id}" width="240" height="150"></canvas><div class="cname">${d.name}</div><div class="cth">${d.th}</div><div class="cinfo">${info}</div></div>`;
       }).join('')}</div><p class="hint">◀▶▲▼ choose · OK select · BACK return · Map data © OpenStreetMap contributors</p></div>`);
       ui.querySelectorAll('canvas[data-id]').forEach((cv) => drawMiniMap(cv, courseData[cv.dataset.id]));
@@ -225,8 +224,9 @@ const SCREENS = {
     return {
       nav(n) {
         const c = selCourse;
-        if (n.left) selCourse = (selCourse + 5) % 6; if (n.right) selCourse = (selCourse + 1) % 6;
-        if (n.up || n.down) selCourse = (selCourse + 3) % 6;
+        const N = COURSES.length, cols = 5;
+        if (n.left) selCourse = (selCourse + N - 1) % N; if (n.right) selCourse = (selCourse + 1) % N;
+        if (n.up || n.down) selCourse = (selCourse + cols) % N;
         if (c !== selCourse) { sfx('menu'); render(); }
         if (n.ok) { sfx('ok'); show('join'); }
         if (n.back) { sfx('back'); show('main'); }

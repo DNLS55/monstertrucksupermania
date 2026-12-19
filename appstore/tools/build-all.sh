@@ -31,7 +31,7 @@ build() {
 }
 
 build th.family.bangkokkart "$ROOT/bangkok-kart/android/build-apk.sh" BangkokKart.apk \
-  "Kart racing through Bangkok with the family as drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom and Yaowarat. Up to 4 players." \
+  "Kart racing round ten real Bangkok circuits with the family as 3D drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom, Silom–Sathorn, Yaowarat, Charoen Krung, the Grand Palace and Ratchadamnoen. Up to 4 players." \
   "${KART_CHANGES:-}" "$ROOT/bangkok-kart/web" "$ROOT/bangkok-kart/android"
 
 build th.family.appstore "$ROOT/appstore/android/build-apk.sh" FamilyApps.apk \
