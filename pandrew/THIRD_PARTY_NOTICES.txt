@@ -1,0 +1,20 @@
+Pandrew – third-party components
+================================
+
+Pandrew's own code, artwork (icon, chicks, heat lamp) and music (the tunes "Pandrew's Groove",
+"Andrew's Mood" and "Drew Lightly", and the synthesised instruments) are original to Pandrew.
+
+Pandrew.exe bundles the following, each under its own licence:
+
+- .NET runtime and Windows Forms – MIT licence. https://github.com/dotnet/runtime
+- Magick.NET – Apache License 2.0. https://github.com/dlemstra/Magick.NET
+- ImageMagick – ImageMagick licence (Apache-2.0 style). https://imagemagick.org/script/license.php
+- libheif – GNU LGPL 3.0. https://github.com/strukturag/libheif
+- libde265 – GNU LGPL 3.0. https://github.com/strukturag/libde265
+  (libheif and libde265 are inside the separate native library Magick.Native-Q8-x64.dll, which
+  Pandrew.exe unpacks and loads at run time; it can be replaced with a compatible build.)
+- Other image libraries inside Magick.Native (libjpeg-turbo, libpng, zlib, libwebp, libaom, dav1d,
+  libtiff, lcms2 and others) – permissive licences (BSD/IJG/zlib/MIT style).
+- NAudio – MIT licence. https://github.com/naudio/NAudio
+
+The full licence texts are available at the links above.
