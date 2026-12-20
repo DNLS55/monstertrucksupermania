@@ -70,5 +70,5 @@ const ct = Buffer.concat([cipher.update(JSON.stringify(photos), 'utf8'), cipher.
 fs.writeFileSync(out, JSON.stringify({ v: 1, iter, salt: salt.toString('base64'), iv: iv.toString('base64'), count: ids.length, data: ct.toString('base64') }));
 const missing = [...known].filter((id) => !photos[id]);
 console.log(`\n${ids.length} photos packed into ${path.relative(process.cwd(), out)} (${Math.round(fs.statSync(out).size / 1024)} KB)`);
-if (missing.length) console.log('Still drawn portraits: ' + missing.join(', '));
+if (missing.length) console.log('Still shown as initials (no photo yet): ' + missing.join(', '));
 console.log('\nFamily code (type it once on each TV, keep it private): ' + code.replace(/(.{4})(?=.)/g, '$1-'));
