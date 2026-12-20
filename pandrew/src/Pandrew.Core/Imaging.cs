@@ -5,6 +5,9 @@ namespace Pandrew.Core;
 /// <summary>A photo decoded and re-encoded as a baseline sRGB JPEG, ready to embed in a PDF.</summary>
 public sealed record PreparedImage(byte[] Jpeg, int Width, int Height);
 
+/// <summary>A document page: the JPEG to embed, and (optionally) a greyscale PNG of the same framing for OCR.</summary>
+public sealed record DocumentImage(PreparedImage Embed, byte[]? OcrPng, int OcrWidth, int OcrHeight, bool Grey);
+
 /// <summary>What a file really is, judged by its first bytes rather than its name.</summary>
 public enum SniffedFormat { Unknown, Heif, Avif, Jpeg, Png, Gif, Bmp, Tiff, WebP }
 
@@ -62,7 +65,19 @@ public static class Imaging
         return Sniff(head[..n]);
     }
 
-    private static MagickImage Load(string path)
+    /// <summary>How many pages a picture file holds: several for a multi-page TIFF (a fax or a scanner's output), else 1.</summary>
+    public static int CountPages(string path)
+    {
+        if (SniffFile(path) != SniffedFormat.Tiff) return 1;
+        try
+        {
+            using var fs = File.OpenRead(path);
+            return Math.Max(1, MagickImageInfo.ReadCollection(fs, new MagickReadSettings { Format = MagickFormat.Tiff }).Count());
+        }
+        catch (MagickException) { return 1; }
+    }
+
+    internal static MagickImage Load(string path, int frame = 0)
     {
         var format = SniffFile(path);
         var settings = new MagickReadSettings
@@ -79,13 +94,18 @@ public static class Imaging
                 SniffedFormat.WebP => MagickFormat.WebP,
                 _ => MagickFormat.Unknown,
             },
-            FrameIndex = 0,
+            FrameIndex = (uint)Math.Max(0, frame),
             FrameCount = 1,
         };
         // Read from a stream so a misleading extension cannot steer the decoder.
         using var fs = File.OpenRead(path);
         var img = new MagickImage(fs, settings);
+        Normalise(img, format);
+        return img;
+    }
 
+    private static void Normalise(MagickImage img, SniffedFormat format)
+    {
         if (format is SniffedFormat.Heif or SniffedFormat.Avif)
         {
             // libheif has already applied the container's rotation and mirroring (irot/imir).
@@ -113,7 +133,103 @@ public static class Imaging
         img.ColorSpace = ColorSpace.sRGB;
         img.ColorType = ColorType.TrueColor;
         img.Depth = 8;
-        return img;
+    }
+
+    /// <summary>
+    /// Prepares one page of a document: a compact JPEG to show (greyscale when the page has no real colour) and,
+    /// when <paramref name="forOcr"/> is set, a sharp greyscale PNG from the full-resolution picture to read text from.
+    /// </summary>
+    public static DocumentImage PrepareDocument(string path, int frame, int rotation, PdfQuality quality, bool forOcr)
+    {
+        using var img = Load(path, frame);
+        Rotate(img, rotation);
+        return PrepareDocument(img, quality, forOcr);
+    }
+
+    /// <summary>The same, for a page that a PDF renderer has already turned into a picture.</summary>
+    public static DocumentImage PrepareDocument(byte[] picture, PdfQuality quality, bool forOcr)
+    {
+        using var img = new MagickImage(picture);
+        Normalise(img, SniffedFormat.Png);
+        return PrepareDocument(img, quality, forOcr);
+    }
+
+    internal static DocumentImage PrepareDocument(MagickImage img, PdfQuality quality, bool forOcr)
+    {
+        byte[]? ocr = null;
+        int ow = 0, oh = 0;
+        if (forOcr)
+        {
+            using var o = (MagickImage)img.Clone();
+            uint longSide = Math.Max(o.Width, o.Height);
+            // Windows OCR wants letters at least ~10 px tall, and refuses pictures over 10,000 px.
+            if (longSide > 4000) o.Resize(new MagickGeometry(4000, 4000));
+            else if (longSide < 1600) o.Resize(new Percentage(200));
+            o.ColorType = ColorType.Grayscale;
+            o.Format = MagickFormat.Png;
+            o.Quality = 10; // fastest zlib level; this picture never leaves the computer
+            ocr = o.ToByteArray();
+            ow = (int)o.Width; oh = (int)o.Height;
+        }
+
+        bool grey = LooksGrey(img);
+        uint maxSide = quality switch { PdfQuality.Balanced => 3000u, PdfQuality.Small => 1600u, _ => 0u };
+        if (maxSide > 0 && Math.Max(img.Width, img.Height) > maxSide)
+            img.Resize(new MagickGeometry(maxSide, maxSide));
+        if (grey)
+        {
+            img.ColorType = ColorType.Grayscale;
+            WhitenPaper(img);
+        }
+        uint q = quality switch { PdfQuality.Best => 92u, PdfQuality.Balanced => 85u, _ => 72u };
+        return new DocumentImage(Encode(img, q), ocr, ow, oh, grey);
+    }
+
+    /// <summary>
+    /// Makes yellowed or shadowed paper white and the ink dark, the way a scanner would. Only for grey pages,
+    /// and only when the page is mostly light (paper), so a dark black-and-white photograph is left alone.
+    /// </summary>
+    internal static void WhitenPaper(MagickImage img)
+    {
+        var hist = new int[256];
+        using (var small = (MagickImage)img.Clone())
+        {
+            small.Resize(new MagickGeometry(256, 256) { IgnoreAspectRatio = true });
+            using var px = small.GetPixels();
+            var v = px.ToByteArray(PixelMapping.RGB)!;
+            for (int i = 0; i < v.Length; i += 3) hist[(v[i] * 299 + v[i + 1] * 587 + v[i + 2] * 114) / 1000]++;
+        }
+        int total = hist.Sum();
+        int Percentile(double p) { int acc = 0; for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total * p) return i; } return 255; }
+        int paper = Percentile(0.60), ink = Percentile(0.005);
+        if (paper < 140 || paper >= 250 || paper - ink < 60) return; // not paper-like, or already clean
+        img.Level(new Percentage(ink * 100.0 / 255 * 0.8), new Percentage(Math.Min(100, paper * 100.0 / 255 - 3)));
+    }
+
+    /// <summary>
+    /// True when a page has no real colour: a printed letter photographed under a warm lamp counts as grey,
+    /// a red stamp or a colour logo does not.
+    /// </summary>
+    internal static bool LooksGrey(MagickImage img)
+    {
+        using var small = (MagickImage)img.Clone();
+        small.Resize(new MagickGeometry(256, 256) { IgnoreAspectRatio = true });
+        using var pixels = small.GetPixels();
+        var values = pixels.ToByteArray(PixelMapping.RGB)!;
+        int n = values.Length / 3;
+        var chroma = new int[n];
+        long sr = 0, sg = 0, sb = 0;
+        for (int i = 0; i < n; i++) { sr += values[3 * i]; sg += values[3 * i + 1]; sb += values[3 * i + 2]; }
+        // Remove the overall colour cast (the lamp, the paper) before measuring colour.
+        double cr = (double)sr / n, cg = (double)sg / n, cb = (double)sb / n, cm = (cr + cg + cb) / 3;
+        for (int i = 0; i < n; i++)
+        {
+            double r = values[3 * i] - (cr - cm), g = values[3 * i + 1] - (cg - cm), b = values[3 * i + 2] - (cb - cm);
+            chroma[i] = (int)(Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)));
+        }
+        // Grey unless a noticeable patch (a stamp, a logo, a highlighter mark) is clearly coloured.
+        int coloured = chroma.Count(c => c > 55);
+        return coloured < Math.Max(12, n / 2000);
     }
 
     /// <summary>Decodes any supported photo and re-encodes it as a baseline 8-bit sRGB JPEG.</summary>

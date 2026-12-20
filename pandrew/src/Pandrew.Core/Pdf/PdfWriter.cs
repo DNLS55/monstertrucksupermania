@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 
 namespace Pandrew.Core.Pdf;
@@ -30,6 +31,7 @@ public sealed class PdfWriter : IDisposable
     }
 
     public int PageCount => _pageIds.Count;
+    private int _fontId;
 
     private void Bytes(byte[] b) { _s.Write(b); _pos += b.Length; }
     private void Raw(string s) { if (s.Length > 0) Bytes(Encoding.ASCII.GetBytes(s)); }
@@ -66,12 +68,20 @@ public sealed class PdfWriter : IDisposable
         return ((pageW - w) / 2, (pageH - h) / 2, w, h);
     }
 
-    public void AddJpegPage(PreparedImage img, PageSize size, double marginPt)
+    /// <summary>
+    /// Adds a page showing a JPEG. With <paramref name="text"/>, an invisible, searchable text layer is laid exactly
+    /// over the words. <paramref name="exactPage"/> keeps an original page size (in points), e.g. for scanned PDFs.
+    /// </summary>
+    public void AddJpegPage(PreparedImage img, PageSize size, double marginPt, OcrPage? text = null, (double W, double H)? exactPage = null)
     {
         if (_finished) throw new InvalidOperationException("The PDF is already finished.");
-        var (pw, ph) = PageFor(size, img.Width, img.Height);
-        double margin = size == PageSize.FitPhoto ? 0 : marginPt;
+        var (pw, ph) = exactPage ?? PageFor(size, img.Width, img.Height);
+        double margin = size == PageSize.FitPhoto || exactPage is not null ? 0 : marginPt;
+        // A scan that is already page-shaped fills the page instead of shrinking inside margins.
+        if (margin > 0 && Math.Abs((double)img.Width / img.Height - pw / ph) < 0.03) margin = 0;
         var (x, y, w, h) = Place(pw, ph, img.Width, img.Height, margin);
+        bool hasText = text is { Lines.Count: > 0 };
+        if (hasText) EnsureFont();
 
         int imgId = NewId();
         Begin(imgId);
@@ -80,17 +90,94 @@ public sealed class PdfWriter : IDisposable
         Bytes(img.Jpeg);
         Raw("\nendstream\nendobj\n");
 
-        var content = Encoding.ASCII.GetBytes($"q {F(w)} 0 0 {F(h)} {F(x)} {F(y)} cm /Im0 Do Q\n");
+        var cs = new StringBuilder($"q {F(w)} 0 0 {F(h)} {F(x)} {F(y)} cm /Im0 Do Q\n");
+        if (hasText) TextLayer(cs, text!, x, y, w, h);
+        var content = Deflate(Encoding.ASCII.GetBytes(cs.ToString()));
         int contentId = NewId();
         Begin(contentId);
-        Raw($"<< /Length {content.Length} >>\nstream\n");
+        Raw($"<< /Length {content.Length} /Filter /FlateDecode >>\nstream\n");
         Bytes(content);
         Raw("\nendstream\nendobj\n");
 
         int pageId = NewId();
         Begin(pageId);
-        Raw($"<< /Type /Page /Parent {PagesId} 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] /Resources << /XObject << /Im0 {imgId} 0 R >> /ProcSet [/PDF /ImageC] >> /Contents {contentId} 0 R >>\nendobj\n");
+        Raw($"<< /Type /Page /Parent {PagesId} 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] /Resources << /XObject << /Im0 {imgId} 0 R >>{(hasText ? $" /Font << /F0 {_fontId} 0 R >>" : "")} /ProcSet [/PDF /Text /ImageC /ImageB] >> /Contents {contentId} 0 R >>\nendobj\n");
         _pageIds.Add(pageId);
+    }
+
+    /// <summary>Invisible text (render mode 3), each word stretched to its box so selection and search line up.</summary>
+    private static void TextLayer(StringBuilder cs, OcrPage page, double x0, double y0, double w, double h)
+    {
+        cs.Append("BT 3 Tr\n");
+        foreach (var line in page.Lines)
+        {
+            for (int i = 0; i < line.Words.Count; i++)
+            {
+                var word = line.Words[i];
+                string t = word.Text.Trim();
+                if (t.Length == 0 || word.W <= 0 || word.H <= 0) continue;
+                double fs = Math.Max(1, word.H * h);
+                double bw = word.W * w;
+                double tz = Math.Clamp(100 * bw / (fs * 0.5 * t.Length), 1, 10000);
+                double px = x0 + word.X * w;
+                double py = y0 + (1 - word.Y - word.H) * h + 0.2 * fs;
+                string shown = i < line.Words.Count - 1 ? t + " " : t;
+                cs.Append($"/F0 {F(fs)} Tf {F(tz)} Tz 1 0 0 1 {F(px)} {F(py)} Tm <");
+                foreach (byte b in Encoding.BigEndianUnicode.GetBytes(shown)) cs.Append(b.ToString("X2"));
+                cs.Append("> Tj\n");
+            }
+        }
+        cs.Append("ET\n");
+    }
+
+    private static byte[] Deflate(byte[] data)
+    {
+        using var ms = new MemoryStream();
+        using (var z = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true)) z.Write(data);
+        return ms.ToArray();
+    }
+
+    private void Stream(int id, string dict, byte[] raw)
+    {
+        var data = Deflate(raw);
+        Begin(id);
+        Raw($"<< {dict} /Length {data.Length} /Filter /FlateDecode >>\nstream\n");
+        Bytes(data);
+        Raw("\nendstream\nendobj\n");
+    }
+
+    /// <summary>Writes the invisible Unicode font once: Type0 / CIDFontType2, Identity-H, every code → one empty glyph.</summary>
+    private void EnsureFont()
+    {
+        if (_fontId != 0) return;
+        int type0 = NewId(), cidFont = NewId(), descriptor = NewId(), file = NewId(), cidToGid = NewId(), toUnicode = NewId();
+        _fontId = type0;
+
+        Stream(file, $"/Length1 {GlyphLessFont.Bytes.Length}", GlyphLessFont.Bytes);
+        var map = new byte[65536 * 2];
+        for (int i = 0; i < 65536; i++) map[2 * i + 1] = 1; // every CID → glyph 1
+        Stream(cidToGid, "", map);
+        var cmap = new StringBuilder();
+        cmap.Append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
+        cmap.Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
+        cmap.Append("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
+        cmap.Append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+        for (int block = 0; block < 256; block += 100)
+        {
+            int n = Math.Min(100, 256 - block);
+            cmap.Append($"{n} beginbfrange\n");
+            for (int hi = block; hi < block + n; hi++) cmap.Append($"<{hi:X2}00> <{hi:X2}FF> <{hi:X2}00>\n");
+            cmap.Append("endbfrange\n");
+        }
+        cmap.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        Stream(toUnicode, "", Encoding.ASCII.GetBytes(cmap.ToString()));
+
+        Begin(descriptor);
+        Raw("<< /Type /FontDescriptor /FontName /PandrewGlyphLess /Flags 5 /FontBBox [0 -200 500 800] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 800 /StemV 80 /FontFile2 " + file + " 0 R >>\nendobj\n");
+        Begin(cidFont);
+        Raw("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /PandrewGlyphLess /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " + descriptor + " 0 R /DW 500 /CIDToGIDMap " + cidToGid + " 0 R >>\nendobj\n");
+        Begin(type0);
+        Raw("<< /Type /Font /Subtype /Type0 /BaseFont /PandrewGlyphLess /Encoding /Identity-H /DescendantFonts [" + cidFont + " 0 R] /ToUnicode " + toUnicode + " 0 R >>\nendobj\n");
     }
 
     /// <summary>The number of colour components in a JPEG, from its start-of-frame marker (3 if not found).</summary>
