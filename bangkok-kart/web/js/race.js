@@ -28,6 +28,7 @@ export class Race {
       kart.m.beam.material.opacity = (world.night || 0) * 0.45; kart.m.beam.visible = (world.night || 0) > 0.02;
       this.scene.add(kart.m.root);
       kart.idx = k; addPhotoTag(kart, k);
+      if (kart.m.canopy) kart.m.canopy.traverse((o) => o.layers.set(1 + k)); // hidden from this racer's own camera
       if (k < humans.length) { kart.human = true; kart.player = k; kart.controller = humans[k].controller; kart.assist = settings.kidMode || humans[k].controller.kind === 'remote'; }
       else {
         const diff = { easy: 0.86, normal: 0.95, fast: 1.0 }[settings.speed] || 0.95;

@@ -62,6 +62,12 @@ Hold drift through a corner: blue, orange and then purple sparks give a bigger m
 3. Enter the PIN, pick a photo from the phone's photo library (on an iPhone this is the Photos app), drag and zoom to frame the face, type a name and pick a kart colour.
 4. The racer appears on the TV straight away and is listed first when players choose a character.
 
+### 3D faces
+
+Each family photo is turned into a 3D head. A face-mesh model (MediaPipe Face Landmarker) runs on the TV, Mac or browser itself – the photo never leaves the device – and finds 468 points of the face in 3D. Those points, with the photo as texture, become the racer's face; skull, hair (short or long), ears and neck are added around it in colours taken from the same photo. This happens once per photo, a few seconds after the game starts (a message says so), and the result is remembered. Photos in which no face is found (a pet, say) keep the round photo in a helmet, like the mascots.
+
+For the best 3D face, use a photo taken from the front, with the face filling the circle in the cropper.
+
 ### Importing a family file
 
 A family file (`.json`, format `bangkok-kart-family`) holds several racers at once: name, colour, ride and a face photo. In the browser and the Mac app use **Family racers → Import family file**. For the TV app, send it from a computer with adb (loopback, so no PIN is needed):
@@ -148,11 +154,12 @@ Then open <http://localhost:8811/>. In the browser, family photos are added from
 - `web/courses/*.json` – course paths, building footprints and heights, parks, water and rail lines, extracted from OpenStreetMap.
 - `mac/` – a small macOS app: a window with a WebKit view and a local web server on 127.0.0.1 that serves the bundled game.
 - `android/` – a small Android TV app: a full-screen WebView, a key and gamepad bridge for the remote and controllers, and a local web server that serves the game, the phone upload page (protected by the PIN) and the phone controller page (a WebSocket).
-- `web/js/vehicles.js` (the rides), `sky.js` (sun position and time-of-day look), `logo.js` (the logo and icons, drawn in SVG).
+- `web/js/vehicles.js` (the rides, in real Bangkok colours: the blue and yellow tuk-tuk, the yellow and green taxi, the red songthaew, the motorbike taxi with its orange vest), `facehead.js` (3D heads from photos), `sky.js` (sun position and time-of-day look), `logo.js` (the logo and icons, drawn in SVG).
 
 ## Licences
 
 - three.js – MIT licence (`web/vendor/three-LICENSE.txt`).
+- MediaPipe Tasks Vision and the Face Landmarker model by Google – Apache License 2.0 (`web/vendor/mediapipe/LICENSE` and `NOTICE`). The face-mesh triangles in `web/js/facetris.js` come from MediaPipe's canonical face model, under the same licence.
 - qrcode-generator by Kazuhiko Arase – MIT licence (header of `web/vendor/qrcode.mjs`).
 - Map data – © OpenStreetMap contributors, ODbL.
 - Location photos on the loading screens (`web/img/places/`) – from Wikimedia Commons, cropped and colour-graded for the game. Each adapted photo keeps its original licence (the CC BY-SA ones are shared under the same CC BY-SA licence):

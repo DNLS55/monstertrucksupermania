@@ -119,7 +119,7 @@ export function buildWorld(course, track, opts) {
   const lightDir = new THREE.Vector3(-0.45, 0.62, 0.64).normalize();
   sun.position.copy(lightDir).multiplyScalar(300);
   if (shadowsOn) {
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.layers.enableAll(); // tuk-tuk canopies live on per-racer layers
     const sc = sun.shadow.camera; sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 10; sc.far = 800;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
   }

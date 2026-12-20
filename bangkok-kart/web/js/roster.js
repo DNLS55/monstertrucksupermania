@@ -5,6 +5,7 @@ import { canvas } from './tex.js';
 import { PALETTE } from './palette.js';
 import { VEHICLE_IDS } from './vehicles.js';
 import { rawFace } from './driver.js';
+import { cachedFace, detectFace } from './facehead.js';
 const okVeh = (v, d = 'kart') => (VEHICLE_IDS.includes(v) ? v : d);
 export { PALETTE };
 
@@ -130,8 +131,19 @@ export async function buildRoster() {
   for (const [i, m] of fam.entries()) {
     const img = await loadImage(m.photo);
     const color = m.color || PALETTE[i % PALETTE.length];
-    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), faceRaw: rawFace(img, color), vehicle: okVeh(store.get('veh.fam-' + m.id, m.vehicle)) });
+    out.push({ id: 'fam-' + m.id, famId: m.id, name: m.name || 'Player', color, family: true, face: makeFace(img, color), faceRaw: rawFace(img, color), vehicle: okVeh(store.get('veh.fam-' + m.id, m.vehicle)),
+      photoImg: img, photoSrc: m.photo, facePts: img && m.photo ? cachedFace(m.photo) : null });
   }
   for (const m of MASCOTS) out.push({ id: m.id, name: m.name, color: m.color, family: false, face: makeFace(m.draw, m.color), faceRaw: rawFace(m.draw, m.color), vehicle: okVeh(store.get('veh.' + m.id, m.vehicle), m.vehicle) });
   return out;
 }
+
+/** Turns family photos that have not been seen before into 3D faces (one at a time, in the background). */
+export async function prepareFaces(list, onFace) {
+  for (const c of list) {
+    if (!c.family || c.facePts !== undefined) continue;
+    c.facePts = await detectFace(c.photoImg, c.photoSrc);
+    onFace && onFace(c);
+  }
+}
+export const needsFaces = (list) => list.some((c) => c.family && c.facePts === undefined);

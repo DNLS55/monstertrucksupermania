@@ -321,6 +321,7 @@ final class LanServer {
         if (l.endsWith(".ogg")) return "audio/ogg";
         if (l.endsWith(".m4a")) return "audio/mp4";
         if (l.endsWith(".txt")) return "text/plain; charset=utf-8";
+        if (l.endsWith(".wasm")) return "application/wasm";
         return "application/octet-stream";
     }
 

@@ -1,6 +1,7 @@
 // 3D drivers: a cute racer in a helmet, with the family member's photo (or a mascot) as the face.
 // The head sits on a neck pivot so it can look into corners, bob, and react to hits and boosts.
 import * as THREE from 'three';
+import { buildFaceHead } from './facehead.js';
 
 const R = 0.62;           // helmet radius (big, friendly bobble-head proportions)
 const OPEN = 0.64;        // the helmet opening: faces whose normal points within ~50° of forward
@@ -72,16 +73,24 @@ export function buildDriver(char, opts = {}) {
   const group = new THREE.Group();
   const neck = new THREE.Group(); group.add(neck);
   const head = new THREE.Group(); neck.add(head);
-  const helmet = new THREE.Mesh(helmetGeometry(), new THREE.MeshPhysicalMaterial({ map: helmetTexture(color, char.name), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.2 }));
-  head.add(helmet);
-  const faceTex = new THREE.CanvasTexture(char.faceRaw || char.face); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
-  const face = new THREE.Mesh(faceGeometry(), new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.65 }));
-  head.add(face);
-  // a smoked visor peak above the face opening
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(R * 1.04, 24, 6, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.2, Math.PI * 0.1),
-    new THREE.MeshPhysicalMaterial({ color: '#1b2a3a', roughness: 0.05, metalness: 0.3, clearcoat: 1, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-  head.add(visor);
-  head.position.y = R * 0.95; // the neck pivot is at the bottom of the head
+  let parts;
+  const real = faceHead(char);
+  if (real) { // the racer's own head, made in 3D from their photo
+    const h = real.clone(); h.scale.setScalar(0.85); head.add(h);
+    head.position.y = 0.72; parts = h.children;
+  } else { // mascots (and photos without a face): a helmet with the picture in the opening
+    const helmet = new THREE.Mesh(helmetGeometry(), new THREE.MeshPhysicalMaterial({ map: helmetTexture(color, char.name), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.2 }));
+    head.add(helmet);
+    const faceTex = new THREE.CanvasTexture(char.faceRaw || char.face); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
+    const face = new THREE.Mesh(faceGeometry(), new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.65 }));
+    head.add(face);
+    // a smoked visor peak above the face opening
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(R * 1.04, 24, 6, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.2, Math.PI * 0.1),
+      new THREE.MeshPhysicalMaterial({ color: '#1b2a3a', roughness: 0.05, metalness: 0.3, clearcoat: 1, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    head.add(visor);
+    head.position.y = R * 0.95; // the neck pivot is at the bottom of the head
+    parts = [helmet, face, visor];
+  }
   if (!opts.headOnly) {
     const shirt = new THREE.MeshStandardMaterial({ color: opts.vest || color, roughness: 0.6 });
     const skin = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.7 });
@@ -94,7 +103,14 @@ export function buildDriver(char, opts = {}) {
     }
   }
   group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return { group, neck, head, parts: [helmet, face, visor] };
+  return { group, neck, head, parts };
+}
+
+/** The 3D head made from the racer's photo (built once per racer and shared), or null. */
+export function faceHead(char) {
+  if (!char || !char.facePts || !char.photoImg) return null;
+  if (char._head3d === undefined || char._head3dFor !== char.facePts) { char._head3dFor = char.facePts; try { char._head3d = buildFaceHead(char.photoImg, char.facePts); } catch (e) { console.warn('3D head', e); char._head3d = null; } }
+  return char._head3d;
 }
 
 /** The raw square face picture for a character (photo crop without the round frame). */

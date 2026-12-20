@@ -6,9 +6,10 @@ import { buildWorld } from './world.js';
 import { Race, ITEM_NAMES } from './race.js';
 import { HUD, fmtTime, drawItemIcon } from './hud.js';
 import { Input } from './input.js';
-import { buildRoster, saveFamilyMember, deleteFamilyMember, importFamilyFile, PALETTE } from './roster.js';
+import { buildRoster as buildRoster0, saveFamilyMember, deleteFamilyMember, importFamilyFile, PALETTE, prepareFaces, needsFaces } from './roster.js';
 import { initAudio, sfx, music, setEngines, engine } from './audio.js';
-import { vehicleById, vehicleThumb, VEHICLE_IDS } from './vehicles.js';
+import { vehicleById, vehicleThumb, portraitThumb, VEHICLE_IDS } from './vehicles.js';
+import { faceHead } from './driver.js';
 import { resolveHour } from './sky.js';
 import { logoSVG } from './logo.js';
 import { isTV, exitApp, tvInfo, store } from './platform.js';
@@ -286,7 +287,7 @@ const SCREENS = {
       if (p.stage === 'char') return `<div class="slot" style="--p:${PCOL[i]}"><b>P${i + 1}</b> ${esc(ch.name)}<br><small>${esc(p.ctrl.name)} · choose a driver</small></div>`;
       const v = vehicleById(p.veh);
       return `<div class="slot veh ${p.stage}" style="--p:${PCOL[i]}"><div class="vtop"><b>P${i + 1}</b> ${esc(ch.name)} ${p.stage === 'ready' ? '✓' : ''}</div>
-        <div class="vpick"><span class="arr">${p.stage === 'veh' ? '◀' : ''}</span><img src="${vehicleThumb(renderer, v.id, ch.color, 192)}"><span class="arr">${p.stage === 'veh' ? '▶' : ''}</span></div>
+        <div class="vpick"><span class="arr">${p.stage === 'veh' ? '◀' : ''}</span><img data-vid="${ch.id}" src="${vehicleThumb(renderer, v.id, ch.color, 224, ch)}"><span class="arr">${p.stage === 'veh' ? '▶' : ''}</span></div>
         <div class="vinfo"><div class="vname">${esc(v.name)}<small>${v.th}</small></div>${bars(v.stats)}</div></div>`;
     };
     const render = () => {
@@ -294,7 +295,7 @@ const SCREENS = {
         <div class="chars" style="grid-template-columns:repeat(${cols},1fr);font-size:${cols > 6 ? 0.72 : 1}em">${roster.map((c, k) => {
           const here = players.map((p, i) => (p.cursor === k ? `<span class="pc" style="background:${PCOL[i]}">P${i + 1}${p.stage !== 'char' ? ' ✓' : ''}</span>` : '')).join('');
           const taken = players.find((p) => p.stage !== 'char' && p.cursor === k);
-          return `<div class="char ${taken ? 'taken' : ''}" style="--c:${c.color}"><img src="${c.face.toDataURL()}"><div class="nm">${esc(c.name)}</div><div class="pcs">${here}</div></div>`;
+          return `<div class="char ${taken ? 'taken' : ''}" style="--c:${c.color}"><img data-pid="${c.id}" src="${portraitThumb(renderer, c, 160)}"><div class="nm">${esc(c.name)}</div><div class="pcs">${here}</div></div>`;
         }).join('')}</div>
         <div class="slots">${[0, 1, 2, 3].map(slot).join('')}</div>
         <p class="hint">${players.length && players.every((p) => p.stage === 'ready') ? '<b class="go">Press OK to race!</b> · ' : ''}OK to join · arrows choose a driver, OK · ◀ ▶ choose a ride, OK · BACK undo${isTV ? ' · 📱 phones can join too (see Controllers)' : ''}</p></div>`);
@@ -363,7 +364,7 @@ const SCREENS = {
       : standings().slice(0, 3).map((e) => ({ char: e.char, human: e.human, player: e.player, txt: `${e.pts} points` }));
     const w = top[0];
     const title = single ? `${esc(courseData[worldCache.id].name)} – winner!` : `${gp.cup.icon} ${esc(gp.cup.name)} champion!`;
-    const step = (e, place) => e ? `<div class="step p${place}" style="--c:${e.char.color}"><img src="${e.char.face.toDataURL()}"><div class="pn">${esc(e.char.name)}${e.human ? ` <i>P${e.player + 1}</i>` : ''}</div><div class="pt">${e.txt}</div><div class="block">${place}</div></div>` : '';
+    const step = (e, place) => e ? `<div class="step p${place}" style="--c:${e.char.color}"><img src="${portraitThumb(renderer, e.char, 256)}"><div class="pn">${esc(e.char.name)}${e.human ? ` <i>P${e.player + 1}</i>` : ''}</div><div class="pt">${e.txt}</div><div class="block">${place}</div></div>` : '';
     const cheer = w.human ? `Congratulations, ${esc(w.char.name)}!` : `${esc(w.char.name)} takes the ${single ? 'win' : 'cup'}!`;
     const humans = single ? arg.humans : gp.humans, cup = gp && gp.cup;
     music(settings.music, 'menu'); sfx('fanfare');
@@ -424,6 +425,25 @@ function updateTower(dt) {
   }
 }
 
+// Family photos become 3D heads: new photos are analysed in the background, then the menus swap in the 3D portraits.
+async function buildRoster() { const r = await buildRoster0(); roster = r; makeFaces(); return r; }
+let facesBusy = false;
+async function makeFaces() {
+  if (facesBusy) return;
+  facesBusy = true;
+  try {
+    if (needsFaces(roster)) {
+      toast('Turning family photos into 3D faces…');
+      await prepareFaces(roster, (c) => {
+        if (!c.facePts) return;
+        document.querySelectorAll(`img[data-pid="${c.id}"]`).forEach((im) => (im.src = portraitThumb(renderer, c, 160)));
+      });
+    }
+    // build the heads now, a little at a time, so menus and race starts do not wait for them later
+    for (const c of roster) if (c.family && c.facePts && c._head3d === undefined) { await new Promise((r) => setTimeout(r, 40)); faceHead(c); }
+  } finally { facesBusy = false; }
+  if (needsFaces(roster)) makeFaces();
+}
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function drawMiniMap(cv, d) {
@@ -453,7 +473,7 @@ async function familyTV() {
     <p class="hint">▲▼ choose · OK remove · BACK return</p></div>`);
   render();
   const timer = setInterval(async () => { // live refresh while phones upload
-    const nr = await buildRoster(); if (nr.filter((c) => c.family).length !== fam.length && screen && screen.name === 'family') { roster = nr; show('family'); }
+    const nr = await buildRoster0(); if (nr.filter((c) => c.family).length !== fam.length && screen && screen.name === 'family') { roster = nr; makeFaces(); show('family'); }
   }, 2500);
   return {
     nav(n) {
@@ -525,6 +545,7 @@ function layoutViews(humans) {
   });
 }
 function updateCamera(v, dt) {
+  if (v.shot) { v.shot(v.cam); return; } // a fixed shot (used by the screenshot tests)
   const k = v.kart; const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
   const cam = k.m.cam || { back: 6.4, up: 2.7 };
   const back = cam.back + Math.max(0, k.speed) * 0.04, up = cam.up;
@@ -648,5 +669,5 @@ function frame(now) {
   requestAnimationFrame(frame);
   // test hooks
   window.__game = { startRace: (id, n = 1, vehs = []) => { const cs = input.list(); gp = null; startRace(id, Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i], vehicle: vehs[i] }))); },
-    startGP: (cupId, n = 1) => { const cs = input.list(); startGP(CUPS.find((c) => c.id === cupId), Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i] }))); }, get gp() { return gp; }, CUPS, roster: () => roster, renderer, get race() { return race; }, show, settings, input };
+    startGP: (cupId, n = 1) => { const cs = input.list(); startGP(CUPS.find((c) => c.id === cupId), Array.from({ length: n }, (_, i) => ({ controller: cs[i % cs.length], char: roster[i] }))); }, get gp() { return gp; }, CUPS, roster: () => roster, renderer, get race() { return race; }, get views() { return views; }, show, settings, input };
 })();

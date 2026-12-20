@@ -98,6 +98,7 @@ final class LocalServer {
         case "ogg": return "audio/ogg"
         case "m4a": return "audio/mp4"
         case "txt": return "text/plain; charset=utf-8"
+        case "wasm": return "application/wasm"
         default: return "application/octet-stream"
         }
     }

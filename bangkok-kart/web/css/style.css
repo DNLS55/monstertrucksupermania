@@ -106,7 +106,7 @@ img.mini.big { width: 6em; height: 6em; border-radius: 50%; }
 .slot.veh .vtop { grid-column: 1 / 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot.veh.ready { box-shadow: 0 0 0.8em var(--p); }
 .vpick { display: flex; align-items: center; gap: 0; }
-.vpick img { width: 4.6em; height: 4.6em; object-fit: contain; filter: drop-shadow(0 0.15em 0.25em rgba(0,0,0,.5)); }
+.vpick img { width: 5.4em; height: 5.4em; object-fit: contain; filter: drop-shadow(0 0.15em 0.25em rgba(0,0,0,.5)); }
 .vpick .arr { width: 0.7em; color: var(--p); font-size: 0.9em; animation: pulse 0.8s infinite alternate; }
 .vinfo { min-width: 0; align-self: center; }
 .vname { font-weight: 800; font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
