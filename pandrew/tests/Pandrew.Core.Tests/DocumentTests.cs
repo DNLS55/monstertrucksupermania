@@ -75,7 +75,10 @@ public class DocumentTests
     private static string PdfToText(string pdf, params string[] extra)
     {
         var exe = ProcessRunner.Find("pdftotext") ?? throw new SkipException("pdftotext");
-        return ProcessRunner.Run(exe, new[] { "-enc", "UTF-8" }.Concat(extra).Concat(new[] { pdf, "-" })).Stdout;
+        // Through a file, in UTF-8: some Windows builds of pdftotext write nothing to stdout for -bbox.
+        string txt = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+        ProcessRunner.Run(exe, new[] { "-enc", "UTF-8" }.Concat(extra).Concat(new[] { pdf, txt }));
+        try { return File.ReadAllText(txt, Encoding.UTF8); } finally { File.Delete(txt); }
     }
 
     private static int Pages(string pdf) => UglyToad.PdfPig.PdfDocument.Open(pdf).NumberOfPages;
