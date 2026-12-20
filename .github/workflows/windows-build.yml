@@ -3,9 +3,9 @@ name: Windows build
 on:
   push:
     branches: ['**']
-    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml', 'junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
   pull_request:
-    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml', 'junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
   workflow_dispatch:
 
 permissions:
