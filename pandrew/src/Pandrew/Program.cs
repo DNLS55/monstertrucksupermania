@@ -64,13 +64,19 @@ internal static class SelfTest
             Log($"per photo: written {per.Written.Count}, failed {per.Failed.Count}");
             ok &= per.Written.Count == photos.Count;
 
+            // Off the UI thread, as in the app: Windows OCR and the PDF renderer are asynchronous.
+            ok &= Task.Run(() => AllToPdfSelfTest(Path.Combine(fixtures, "docs"), Path.Combine(outDir, "docs"), Log)).GetAwaiter().GetResult();
+
             var engine = new JazzEngine(seed: 2026);
             var audio = new List<float>();
             for (int i = 0; i < 3; i++) { var c = engine.Next(); audio.AddRange(c.Interleaved); Log($"jazz: {c.Tune} / {c.Section} {c.Seconds:0.0}s"); }
             using (var fs = File.Create(Path.Combine(outDir, "pandrew-trio.wav"))) WavWriter.Write(fs, audio.ToArray(), engine.SampleRate);
 
             Program.DisableAutoPlay();
-            var form = new MainForm(new Settings { MusicOn = false }, photos);
+            var docsDir = Path.Combine(fixtures, "docs");
+            var shown = photos.Concat(new[] { "letter_photo.jpg", "scanned_no_text.pdf", "angebot.docx", "order.eml", "notes.md" }
+                .Select(f => Path.Combine(docsDir, f)).Where(File.Exists));
+            var form = new MainForm(new Settings { MusicOn = false }, shown);
             int ticks = 0;
             var timer = new System.Windows.Forms.Timer { Interval = 500 };
             timer.Tick += (_, _) =>
@@ -84,7 +90,24 @@ internal static class SelfTest
                     Snap(form, Path.Combine(outDir, "screenshot.png"), Log);
                     form.Scene.Celebrate();
                     var t2 = new System.Windows.Forms.Timer { Interval = 700 };
-                    t2.Tick += (_, _) => { t2.Stop(); Snap(form, Path.Combine(outDir, "screenshot-celebrate.png"), Log); form.Close(); };
+                    t2.Tick += (_, _) =>
+                    {
+                        t2.Stop();
+                        Snap(form, Path.Combine(outDir, "screenshot-celebrate.png"), Log);
+                        // The naming window, as it looks while Claude and ChatGPT are being asked.
+                        if (_letterInfo is not null)
+                        {
+                            var dlg = new NameDialog(_letterInfo, new NameService(), new Settings(), "letter_photo");
+                            dlg.Shown += (_, _) =>
+                            {
+                                var t3 = new System.Windows.Forms.Timer { Interval = 600 };
+                                t3.Tick += (_, _) => { t3.Stop(); Snap(dlg, Path.Combine(outDir, "screenshot-naming.png"), Log); dlg.Close(); };
+                                t3.Start();
+                            };
+                            dlg.ShowDialog(form);
+                        }
+                        form.Close();
+                    };
                     t2.Start();
                 }
             };
@@ -99,6 +122,50 @@ internal static class SelfTest
         }
         Log(ok ? "SELFTEST PASSED" : "SELFTEST FAILED");
         return ok ? 0 : 1;
+    }
+
+    private static Pandrew.Core.Documents.DocumentInfo? _letterInfo;
+
+    /// <summary>Every kind of document through the real Windows tools: OCR, the PDF renderer, Edge, Office or LibreOffice.</summary>
+    private static bool AllToPdfSelfTest(string docs, string outDir, Action<string> log)
+    {
+        if (!Directory.Exists(docs)) { log("no document fixtures"); return true; }
+        Directory.CreateDirectory(outDir);
+        var kit = Toolkit.Create(ocr: true, s => log("  " + s));
+        log($"OCR: {kit.Ocr?.Name ?? "NOT AVAILABLE on this Windows"}");
+        log("converters: " + string.Join(", ", kit.Converters.Select(c => $"{c.Name}={(c.IsAvailable ? "yes" : "no")}")));
+        var names = new NameService();
+        log($"Claude Code: {names.Claude.Executable ?? "not installed"}; Codex: {names.ChatGpt.Executable ?? "not installed"}");
+        var files = Directory.GetFiles(docs).OrderBy(x => x).ToList();
+        var per = Pandrew.Core.Documents.AllToPdf.Run(files.Select(f => new PhotoJob(f)).ToList(),
+            new Pandrew.Core.Documents.AllToPdfOptions { Output = Path.Combine(outDir, "each"), Mode = OutputMode.PdfPerPhoto, Quality = PdfQuality.Small }, kit);
+        bool ok = true;
+        foreach (var w in per.Written)
+        {
+            var suggestion = Pandrew.Core.Naming.DocumentNamer.Suggest(w.Info);
+            string sample = w.Info.Text.Replace('\n', ' ');
+            log($"  {Path.GetFileName(w.Path)}: {w.Info.Pages} pages, OCR {w.Info.OcrPages}, {new FileInfo(w.Path).Length / 1024} KB → “{suggestion.Name}” | {(sample.Length > 90 ? sample[..90] : sample)}");
+            if (Path.GetFileName(w.Path) == "letter_photo.pdf") _letterInfo = w.Info;
+        }
+        foreach (var f in per.Failed) log($"  left out {Path.GetFileName(f.File)}: {f.Error}");
+        foreach (var n in per.Notes) log($"  note: {n}");
+        // Expected: everything except the deliberately unreadable file; Office files only when a converter exists.
+        bool office = kit.Converters.Any(c => c.IsAvailable && c.CanConvert(".docx"));
+        var mustWork = new[] { "letter_photo.pdf", "stamped.pdf", "scan_three_pages.pdf", "scanned_no_text.pdf", "born_digital.pdf", "order.pdf", "notes.pdf", "page.pdf", "readme.pdf" }
+            .Concat(office ? new[] { "angebot.pdf", "budget.pdf" } : Array.Empty<string>());
+        foreach (var m in mustWork)
+            if (!per.Written.Any(w => Path.GetFileName(w.Path) == m)) { log($"MISSING {m}"); ok = false; }
+        if (!per.Failed.Any(f => f.File.EndsWith("mystery.xyz"))) { log("mystery.xyz should have been left out"); ok = false; }
+        if (kit.Ocr is not null && _letterInfo is not null && !_letterInfo.Text.Contains("Thames", StringComparison.OrdinalIgnoreCase))
+        {
+            log("OCR did not read “Thames” in letter_photo.jpg"); ok = false;
+        }
+
+        var one = Pandrew.Core.Documents.AllToPdf.Run(files.Where(f => !f.EndsWith(".xyz")).Select(f => new PhotoJob(f)).ToList(),
+            new Pandrew.Core.Documents.AllToPdfOptions { Output = Path.Combine(outDir, "everything.pdf"), Quality = PdfQuality.Small }, kit);
+        log($"everything.pdf: {one.Written.FirstOrDefault()?.Info.Pages} pages, {(one.Written.Count > 0 ? new FileInfo(one.Written[0].Path).Length / 1024 : 0)} KB, left out {one.Failed.Count}");
+        ok &= one.Written.Count == 1;
+        return ok;
     }
 
     private static void Snap(Form form, string path, Action<string> log)

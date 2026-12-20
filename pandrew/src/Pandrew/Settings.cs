@@ -14,6 +14,10 @@ internal sealed class Settings
     public string? SlideshowFolder { get; set; }
     public bool ShowSlideshow { get; set; }
     public string? LastOutputFolder { get; set; }
+    public bool Ocr { get; set; } = true;
+    public bool SmartNames { get; set; } = true;
+    public bool AskClaude { get; set; } = true;
+    public bool AskChatGpt { get; set; } = true;
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pandrew", "settings.json");

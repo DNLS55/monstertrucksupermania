@@ -47,15 +47,15 @@ internal sealed class Header : Control
         g.DrawString("PANDREW", title, shadow, tx + 4 * k, ty + 4 * k);
         g.DrawString("PANDREW", title, white, tx, ty);
 
-        // "HEIC → PDF" in amber to the right of the title.
+        // "ALL → PDF" in amber to the right of the title.
         using var sub = Theme.DisplayFont(15);
         using var amberText = new SolidBrush(Theme.Amber);
-        g.DrawString("HEIC → PDF", sub, amberText, tx + sz.Width + 6 * k, ty + sz.Height * 0.42f);
+        g.DrawString("ALL → PDF", sub, amberText, tx + sz.Width + 6 * k, ty + sz.Height * 0.42f);
 
         // Tagline in the band.
         using var tag = Theme.SemiFont(8.5f);
         using var cream = new SolidBrush(Color.FromArgb(240, 232, 214));
-        g.DrawString("THE PANDREW TRIO   ·   VOLUME ONE   ·   HOT CHICKS UNDER THE HEAT LAMP   ·   100% OFFLINE", tag, cream, 20 * k, h - band + 5 * k);
+        g.DrawString("THE PANDREW TRIO   ·   VOLUME TWO   ·   HOT CHICKS UNDER THE HEAT LAMP   ·   SEARCHABLE, SMALL, SMARTLY NAMED", tag, cream, 20 * k, h - band + 5 * k);
 
         // Liner notes "button" at the right.
         using var notesFont = Theme.SemiFont(9);
@@ -120,8 +120,9 @@ internal sealed class PreviewView : Control
             using var blue = new SolidBrush(Theme.Blue);
             using var muted = new SolidBrush(Theme.Muted);
             var fmt = Centered;
-            g.DrawString("DROP YOUR HEIC PHOTOS HERE", big, blue, new RectangleF(box.X, box.Y + box.Height * 0.36f, box.Width, 60 * k), fmt);
-            g.DrawString("iPhone photos (HEIC/HEIF) – plus JPEG, PNG, WebP, AVIF, TIFF.\nOr use “Add photos” on the left. Folders work too.",
+            g.DrawString("DROP ANYTHING HERE", big, blue, new RectangleF(box.X, box.Y + box.Height * 0.36f, box.Width, 60 * k), fmt);
+            g.DrawString("Photos (HEIC, JPEG, PNG, TIFF…), scans, PDFs, Word, Excel, PowerPoint, web pages, text, Markdown and e-mails.\n" +
+                         "Out comes one small PDF you can search – named after what it says.",
                 small, muted, new RectangleF(box.X + 20 * k, box.Y + box.Height * 0.36f + 52 * k, box.Width - 40 * k, 80 * k), fmt);
             return;
         }

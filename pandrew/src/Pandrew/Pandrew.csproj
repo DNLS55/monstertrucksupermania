@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -12,9 +13,9 @@
     <ApplicationIcon>Assets\pandrew.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>Pandrew</Product>
-    <AssemblyTitle>Pandrew – HEIC to PDF</AssemblyTitle>
-    <Description>Turns iPhone HEIC photos into PDFs, with hot chicks and the Pandrew Trio.</Description>
-    <Version>1.0.0</Version>
+    <AssemblyTitle>Pandrew – All to PDF</AssemblyTitle>
+    <Description>Turns photos, scans, office files, web pages and e-mails into small, searchable PDFs, with hot chicks and the Pandrew Trio.</Description>
+    <Version>2.0.0</Version>
     <Copyright>Original work, 2026</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

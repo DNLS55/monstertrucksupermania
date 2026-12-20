@@ -18,7 +18,7 @@ jobs:
   build:
     name: Test, package and self-test (Windows x64)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: pandrew
@@ -40,7 +40,7 @@ jobs:
       - name: Fetch real iPhone sample photos
         run: |
           New-Item -ItemType Directory -Force selftest-photos | Out-Null
-          Copy-Item tests/fixtures/* selftest-photos/
+          Copy-Item tests/fixtures/* selftest-photos/ -Recurse -Force
           $samples = @{
             'iphone-arrow.heic' = 'https://raw.githubusercontent.com/bigcat88/pillow_heif/43c45d46a2f8d1fa89a47bedf9a988b3a684cc4e/tests/images/heif_other/arrow.heic'
             'iphone-pug.heic'   = 'https://raw.githubusercontent.com/bigcat88/pillow_heif/43c45d46a2f8d1fa89a47bedf9a988b3a684cc4e/tests/images/heif_other/pug.heic'
@@ -48,6 +48,11 @@ jobs:
           }
           foreach ($k in $samples.Keys) { Invoke-WebRequest -Uri $samples[$k] -OutFile "selftest-photos/$k" }
           Get-ChildItem selftest-photos | Format-Table Name, Length
+
+      - name: Install LibreOffice (so Word and Excel files can be converted without Microsoft Office)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: choco install libreoffice-fresh -y --no-progress --limit-output
 
       - name: Publish one self-contained Pandrew.exe
         run: dotnet publish src/Pandrew/Pandrew.csproj -c Release -o publish
@@ -63,6 +68,9 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check -q pypdf pillow pillow-heif
           python tools/verify_pdfs.py selftest-photos "selftest/all photos.pdf" "selftest/per photo"
+
+      - name: Check All-to-PDF output independently (text layer, sizes, greyscale)
+        run: python tools/verify_documents.py selftest
 
       - name: Make the download
         run: |

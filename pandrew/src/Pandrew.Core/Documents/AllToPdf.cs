@@ -195,7 +195,7 @@ public static class AllToPdf
                 }
                 return;
             }
-            if (TextToHtml.Handles(ext) && !(ext is ".csv" or ".tsv" && _kit.Converters.Any(c => c.IsAvailable && c.Name.Contains("Excel"))))
+            if (TextToHtml.Handles(ext) && !(ext is ".csv" && _kit.Converters.Any(c => c.IsAvailable && c.Name.Contains("Excel"))))
             {
                 string html = Scratch(".html");
                 File.WriteAllText(html, TextToHtml.Convert(path), new UTF8Encoding(false));

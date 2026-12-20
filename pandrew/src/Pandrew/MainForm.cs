@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Pandrew.Core;
+using Pandrew.Core.Documents;
 using Pandrew.Core.Pdf;
 
 namespace Pandrew;
@@ -16,9 +17,14 @@ internal sealed class MainForm : Form
     private readonly PreviewView _preview = new() { Dock = DockStyle.Fill };
     private readonly ChickScene _scene = new() { Dock = DockStyle.Fill };
     private readonly NowPlaying _now = new() { Dock = DockStyle.Fill };
-    private readonly ComboBox _mode = Combo("One PDF with every photo", "One PDF per photo");
+    private readonly ComboBox _mode = Combo("One PDF with everything", "One PDF per file");
     private readonly ComboBox _page = Combo("A4 pages", "Letter pages", "Photo-shaped pages");
     private readonly ComboBox _quality = Combo("Best quality", "Balanced size", "Small (e-mail)");
+    private readonly CheckBox _ocr = new() { Text = "Searchable (OCR)", AutoSize = true, Font = Theme.SemiFont(9), ForeColor = Theme.Ink, Margin = new Padding(0, 6, 14, 0) };
+    private readonly CheckBox _smart = new() { Text = "Name from contents", AutoSize = true, Font = Theme.SemiFont(9), ForeColor = Theme.Ink, Margin = new Padding(0, 6, 14, 0) };
+    private readonly NameService _names = new();
+    private Task<DocumentToolkit>? _toolkit;
+    private readonly List<string> _log = new();
     private readonly FlatButton _convert = new("MAKE PDF", Theme.Amber, Theme.Ink, 12, bold: true);
     private readonly ProgressBar _progress = new() { Width = 220, Height = 10, Visible = false, Style = ProgressBarStyle.Continuous };
     private readonly Label _status = new() { AutoSize = true, ForeColor = Theme.Muted, Font = Theme.TextFont(9), Padding = new Padding(0, 6, 0, 0) };
@@ -47,7 +53,7 @@ internal sealed class MainForm : Form
     public MainForm(Settings settings, IEnumerable<string> initialFiles)
     {
         _settings = settings;
-        Text = "Pandrew – HEIC to PDF";
+        Text = "Pandrew – All to PDF";
         Icon = Theme.AppIcon();
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
@@ -68,13 +74,16 @@ internal sealed class MainForm : Form
         _quality.SelectedIndex = Math.Clamp(settings.Quality, 0, 2);
         _volume.Value = (int)(settings.Volume * 100);
         _vinyl.Checked = settings.Vinyl;
+        _ocr.Checked = settings.Ocr;
+        _smart.Checked = settings.SmartNames;
+        _toolkit = Task.Run(() => Toolkit.Create(ocr: true, s => { lock (_log) _log.Add(s); }));
         AddFiles(initialFiles);
         UpdateState();
     }
 
     private static ComboBox Combo(params string[] items)
     {
-        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, FlatStyle = FlatStyle.Flat, Font = Theme.TextFont(9.5f), Margin = new Padding(0, 4, 8, 0) };
+        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 178, FlatStyle = FlatStyle.Flat, Font = Theme.TextFont(9.5f), Margin = new Padding(0, 4, 8, 0) };
         c.Items.AddRange(items);
         return c;
     }
@@ -88,12 +97,12 @@ internal sealed class MainForm : Form
         // Left: the photo list.
         var left = _left = new Panel { Dock = DockStyle.Left, Width = 340, BackColor = Theme.PaperDark, Padding = new Padding(10, 10, 6, 10) };
         var addBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false, BackColor = Theme.PaperDark };
-        var add = new FlatButton("+ Add photos", Theme.Blue, Color.White, 9.5f);
+        var add = new FlatButton("+ Add files", Theme.Blue, Color.White, 9.5f);
         var addFolder = new FlatButton("+ Folder", Theme.Blue, Color.White, 9.5f);
         add.Click += (_, _) => PickFiles();
         addFolder.Click += (_, _) => PickFolder();
         addBar.Controls.AddRange(new Control[] { add, addFolder });
-        var listTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "YOUR PHOTOS – in PDF page order", Font = Theme.SemiFont(8), ForeColor = Theme.Muted, Padding = new Padding(2, 8, 0, 0) };
+        var listTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "YOUR FILES – in PDF page order", Font = Theme.SemiFont(8), ForeColor = Theme.Muted, Padding = new Padding(2, 8, 0, 0) };
         var editBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, WrapContents = false, BackColor = Theme.PaperDark, Padding = new Padding(0, 8, 0, 0) };
         var grey = Color.FromArgb(70, 68, 62);
         var up = new FlatButton("▲", grey, Color.White) { Padding = new Padding(6, 4, 6, 4) };
@@ -107,13 +116,15 @@ internal sealed class MainForm : Form
         remove.Click += (_, _) => RemoveSelected();
         clear.Click += (_, _) => { foreach (PhotoItem p in _list.Items) { p.Removed = true; p.Thumb?.Dispose(); p.Thumb = null; } _list.Items.Clear(); _shown = null; UpdateState(); };
         var tips = new ToolTip();
-        tips.SetToolTip(clear, "Empty the list. Your photo files are not touched.");
+        tips.SetToolTip(clear, "Empty the list. Your files are not touched.");
+        tips.SetToolTip(_ocr, "Read the words in photos and scans, so you can search and copy text in the PDF. Uses the OCR built into Windows.");
+        tips.SetToolTip(_smart, "Propose a file name from what the document says – date, kind and sender – and, if you like, ask Claude or ChatGPT on this computer.");
         tips.SetToolTip(_next, "Next tune");
         tips.SetToolTip(_play, "Play or pause the Pandrew Trio (Ctrl+M)");
         tips.SetToolTip(up, "Move up (Ctrl+↑)");
         tips.SetToolTip(down, "Move down (Ctrl+↓)");
         tips.SetToolTip(rotate, "Rotate 90° clockwise (Ctrl+R)");
-        tips.SetToolTip(remove, "Remove from the list (Delete). Your photo files are not touched.");
+        tips.SetToolTip(remove, "Remove from the list (Delete). Your files are not touched.");
         editBar.Controls.AddRange(new Control[] { up, down, rotate, remove, clear });
         var listHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Paper, Padding = new Padding(1) };
         listHost.Controls.Add(_list);
@@ -141,19 +152,22 @@ internal sealed class MainForm : Form
         right.Controls.Add(tabs);
 
         // Bottom: options and the big button.
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 70, BackColor = Theme.Paper, Padding = new Padding(14, 12, 14, 10) };
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Theme.Paper };
-        var statusCol = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(10, 0, 0, 0) };
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 92, BackColor = Theme.Paper, Padding = new Padding(14, 10, 14, 10) };
+        var rows = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Paper };
+        var opts = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Paper, Margin = Padding.Empty };
+        var second = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Paper, Margin = new Padding(0, 4, 0, 0) };
+        var statusCol = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(6, 0, 0, 0) };
         var statusRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
         statusRow.Controls.AddRange(new Control[] { _status, _openLink, _folderLink });
         statusCol.Controls.AddRange(new Control[] { _progress, statusRow });
         opts.Controls.AddRange(new Control[] { _mode, _page, _quality });
+        second.Controls.AddRange(new Control[] { _ocr, _smart, statusCol });
+        rows.Controls.AddRange(new Control[] { opts, second });
         _convert.Dock = DockStyle.Right;
         _convert.AutoSize = false;
         _convert.Width = 190;
         var line = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(210, 204, 190) };
-        bottom.Controls.Add(opts);
-        opts.Controls.Add(statusCol);
+        bottom.Controls.Add(rows);
         bottom.Controls.Add(_convert);
         bottom.Controls.Add(line);
 
@@ -237,6 +251,8 @@ internal sealed class MainForm : Form
             _settings.Mode = _mode.SelectedIndex;
             _settings.Page = _page.SelectedIndex;
             _settings.Quality = _quality.SelectedIndex;
+            _settings.Ocr = _ocr.Checked;
+            _settings.SmartNames = _smart.Checked;
             _settings.Save();
             _player?.Dispose();
         };
@@ -324,16 +340,19 @@ internal sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Add photos",
+            Title = "Add files",
             Multiselect = true,
-            Filter = "Photos|" + string.Join(";", Imaging.Extensions.Select(x => "*" + x)) + "|All files|*.*",
+            Filter = "Everything Pandrew can read|" + string.Join(";", Imaging.Extensions.Concat(AllToPdf.OtherExtensions).Select(x => "*" + x)) +
+                     "|Photos and scans|" + string.Join(";", Imaging.Extensions.Select(x => "*" + x)) +
+                     "|PDF|*.pdf|Office documents|*.doc;*.docx;*.rtf;*.odt;*.xls;*.xlsx;*.ods;*.csv;*.ppt;*.pptx;*.odp" +
+                     "|E-mails|*.eml;*.msg|Web pages and text|*.html;*.htm;*.txt;*.md;*.svg|All files|*.*",
         };
         if (dlg.ShowDialog(this) == DialogResult.OK) AddFiles(dlg.FileNames);
     }
 
     private void PickFolder()
     {
-        using var dlg = new FolderBrowserDialog { Description = "Add every photo in a folder (and its sub-folders)", UseDescriptionForTitle = true };
+        using var dlg = new FolderBrowserDialog { Description = "Add every photo and document in a folder (and its sub-folders)", UseDescriptionForTitle = true };
         if (dlg.ShowDialog(this) == DialogResult.OK) AddFiles(new[] { dlg.SelectedPath });
     }
 
@@ -345,7 +364,7 @@ internal sealed class MainForm : Form
             try
             {
                 if (Directory.Exists(p))
-                    files.AddRange(Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Where(Imaging.LooksSupported).OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+                    files.AddRange(Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Where(AllToPdf.LooksSupported).OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
                 else if (File.Exists(p)) files.Add(p);
             }
             catch { }
@@ -363,8 +382,8 @@ internal sealed class MainForm : Form
         }
         _list.EndUpdate();
         if (added > 0 && _list.SelectedIndex < 0) _list.SelectedIndex = 0;
-        if (added > 0) SetStatus($"Added {added} photo{(added == 1 ? "" : "s")}.");
-        else if (files.Count == 0 && paths.Any()) SetStatus("No photos found there.");
+        if (added > 0) SetStatus($"Added {added} file{(added == 1 ? "" : "s")}.");
+        else if (files.Count == 0 && paths.Any()) SetStatus("Nothing Pandrew can read was found there.");
         UpdateState();
     }
 
@@ -458,7 +477,7 @@ internal sealed class MainForm : Form
         {
             _shown = null;
             _preview.Empty = _list.Items.Count == 0;
-            _preview.Show(null, "", "Select a photo to preview it.");
+            _preview.Show(null, "", "Select a file to preview it.");
             return;
         }
         _preview.Empty = false;
@@ -471,6 +490,13 @@ internal sealed class MainForm : Form
             if (v != _previewVersion) return ((Bitmap?)null, (string?)null); // superseded before it started
             try
             {
+                if (Imaging.SniffFile(item.Path) == SniffedFormat.Unknown)
+                {
+                    if (DocThumbs.IsPdf(item.Path)) return (DocThumbs.Make(item.Path, (int)px).Bitmap, (string?)null);
+                    // Office files, web pages, e-mails: a card now; the real pages appear in the PDF.
+                    var (label, kind) = DocThumbs.Describe(Path.GetExtension(item.Path).ToLowerInvariant());
+                    return (DocThumbs.Card(label, (int)Math.Min(px, 700)), (string?)$"{kind} – {HowConverted(item.Path)}");
+                }
                 var p = Imaging.Preview(item.Path, px, rotation);
                 using var ms = new MemoryStream(p.Jpeg);
                 return (new Bitmap(ms), (string?)null);
@@ -483,7 +509,9 @@ internal sealed class MainForm : Form
             {
                 var (bmp, err) = t.Result;
                 if (v != _previewVersion) { bmp?.Dispose(); return; }
-                _preview.Show(bmp, $"{item.Name}  ·  page {_list.Items.IndexOf(item) + 1} of {_list.Items.Count}", err);
+                string caption = $"{item.Name}  ·  item {_list.Items.IndexOf(item) + 1} of {_list.Items.Count}";
+                if (bmp is not null && err is not null) { caption += "  ·  " + err; err = null; }
+                _preview.Show(bmp, caption, err);
             });
         });
     }
@@ -495,7 +523,7 @@ internal sealed class MainForm : Form
         if (!any) _preview.Show(null, "");
         _convert.Enabled = any || _work is not null;
         _convert.BackColor = _convert.Enabled ? (_work is null ? Theme.Amber : Theme.Orange) : Color.FromArgb(200, 194, 180);
-        if (!any && _work is null) SetStatus("Add some HEIC photos to begin.");
+        if (!any && _work is null) SetStatus("Drop photos, scans, PDFs, office files or e-mails here to begin.");
     }
 
     private void SetStatus(string text, bool links = false)
@@ -507,34 +535,56 @@ internal sealed class MainForm : Form
 
     // ───────────── convert ─────────────
 
+    /// <summary>Which program will turn this file into PDF pages, in words for the preview.</summary>
+    private string HowConverted(string path)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (MailToHtml.Handles(ext)) return "the message and its attachments become pages";
+        if (TextToHtml.Handles(ext) && ext != ".csv") ext = ".html";
+        var kit = _toolkit is { IsCompletedSuccessfully: true } t ? t.Result : null;
+        var c = kit?.Converters.FirstOrDefault(c => c.IsAvailable && c.CanConvert(ext));
+        return c is not null ? "converted with " + c.Name
+            : kit is null ? "converted when you press Make PDF"
+            : "needs Microsoft Office or the free LibreOffice to convert";
+    }
+
     private async void Convert()
     {
         var items = _list.Items.Cast<PhotoItem>().ToList();
         if (items.Count == 0) return;
-        bool perPhoto = _mode.SelectedIndex == 1;
+        bool perFile = _mode.SelectedIndex == 1;
+        bool smart = _smart.Checked;
         string firstDir = Path.GetDirectoryName(items[0].Path) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string startDir = Directory.Exists(_settings.LastOutputFolder) ? _settings.LastOutputFolder! : firstDir;
-        string output;
-        if (perPhoto)
+        string output, folder;
+        if (perFile || smart)
         {
-            using var dlg = new FolderBrowserDialog { Description = "Where should the PDFs go?", UseDescriptionForTitle = true, SelectedPath = startDir };
+            using var dlg = new FolderBrowserDialog
+            {
+                Description = perFile ? "Where should the PDFs go?" : "Where should the PDF go? (Pandrew will suggest a name next.)",
+                UseDescriptionForTitle = true, SelectedPath = startDir,
+            };
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            output = dlg.SelectedPath;
+            folder = dlg.SelectedPath;
+            output = perFile ? folder : Converter.UniquePath(folder, Converter.SafeName(items.Count == 1
+                ? Path.GetFileNameWithoutExtension(items[0].Path) : $"Pandrew {DateTime.Now:yyyy-MM-dd HH.mm}"), ".pdf", new());
         }
         else
         {
-            string suggested = items.Count == 1 ? Path.GetFileNameWithoutExtension(items[0].Path) : $"Photos {DateTime.Now:yyyy-MM-dd}";
+            string suggested = items.Count == 1 ? Path.GetFileNameWithoutExtension(items[0].Path) : $"Pandrew {DateTime.Now:yyyy-MM-dd}";
             using var dlg = new SaveFileDialog { Title = "Save the PDF", Filter = "PDF|*.pdf", FileName = Converter.SafeName(suggested) + ".pdf", InitialDirectory = startDir, OverwritePrompt = true };
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             output = dlg.FileName;
+            folder = Path.GetDirectoryName(output)!;
         }
-        _settings.LastOutputFolder = perPhoto ? output : Path.GetDirectoryName(output);
+        _settings.LastOutputFolder = folder;
 
-        var options = new ConvertOptions
+        var options = new AllToPdfOptions
         {
-            Mode = perPhoto ? OutputMode.PdfPerPhoto : OutputMode.OnePdf,
+            Mode = perFile ? OutputMode.PdfPerPhoto : OutputMode.OnePdf,
             PageSize = _page.SelectedIndex switch { 1 => PageSize.Letter, 2 => PageSize.FitPhoto, _ => PageSize.A4 },
             Quality = (PdfQuality)_quality.SelectedIndex,
+            Ocr = _ocr.Checked,
             Output = output,
         };
         var jobs = items.Select(i => new PhotoJob(i.Path, i.Rotation)).ToList();
@@ -544,50 +594,99 @@ internal sealed class MainForm : Form
         _progress.Visible = true;
         _progress.Value = 0;
         _progress.Maximum = jobs.Count;
-        SetStatus("Starting…");
+        SetStatus("Getting ready…");
         _scene.SetBusy(true);
         UpdateState();
         var progress = new Progress<ConvertProgress>(p =>
         {
             _progress.Value = Math.Min(p.Done, _progress.Maximum);
-            if (p.Done < p.Total) SetStatus($"Photo {p.Done + 1} of {p.Total}: {p.CurrentFile}");
+            if (p.Done < p.Total) SetStatus($"{p.Done + 1} of {p.Total}: {p.CurrentFile}");
         });
         var sw = Stopwatch.StartNew();
         try
         {
             var token = _work.Token;
-            var result = await Task.Run(() => Converter.Run(jobs, options, progress, token));
-            _lastOutput = perPhoto ? output : result.Written.FirstOrDefault();
+            var kit = await _toolkit!;
+            var result = await Task.Run(() => AllToPdf.Run(jobs, options, kit, progress, token));
+            var written = result.Written.Select(w => w.Path).ToList();
+
+            if (smart && written.Count > 0 && !result.Cancelled)
+            {
+                if (perFile)
+                {
+                    // Name every PDF from its contents, three at a time.
+                    int done = 0;
+                    using var gate = new SemaphoreSlim(3);
+                    var renames = result.Written.Select(async (w, i) =>
+                    {
+                        await gate.WaitAsync(token);
+                        try
+                        {
+                            string name = await _names.BestAsync(w.Info, _settings, token);
+                            written[i] = RenameTo(w.Path, name);
+                        }
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex) { lock (_log) _log.Add($"naming {w.Path}: {ex.Message}"); }
+                        finally { gate.Release(); }
+                        SetStatus($"Naming {Interlocked.Increment(ref done)} of {result.Written.Count} from their contents…");
+                    }).ToList();
+                    await Task.WhenAll(renames);
+                }
+                else
+                {
+                    var w = result.Written[0];
+                    _scene.SetBusy(false);
+                    SetStatus("Choose a name…");
+                    using var dlg = new NameDialog(w.Info, _names, _settings, Path.GetFileNameWithoutExtension(w.Path));
+                    if (dlg.ShowDialog(this) == DialogResult.OK) written[0] = RenameTo(w.Path, dlg.ChosenName);
+                }
+            }
+
+            _lastOutput = perFile ? folder : written.FirstOrDefault();
             if (result.Cancelled)
             {
-                SetStatus(result.Written.Count == 0 ? "Cancelled. Nothing was saved." : $"Cancelled. {result.Written.Count} PDF{(result.Written.Count == 1 ? " was" : "s were")} already saved.", links: result.Written.Count > 0);
+                SetStatus(written.Count == 0 ? "Cancelled. Nothing was saved." : $"Cancelled. {written.Count} PDF{(written.Count == 1 ? " was" : "s were")} already saved.", links: written.Count > 0);
                 _openLink.Text = "Open folder";
                 _folderLink.Visible = false;
                 return;
             }
-            int pages = jobs.Count - result.Failed.Count;
-            if (result.Written.Count > 0)
+            if (written.Count > 0)
             {
-                SetStatus(perPhoto
-                    ? $"Made {result.Written.Count} PDFs in {sw.Elapsed.TotalSeconds:0.0} s."
-                    : $"Made {Path.GetFileName(result.Written[0])} – {pages} page{(pages == 1 ? "" : "s")}, {sw.Elapsed.TotalSeconds:0.0} s.", links: true);
-                _openLink.Text = perPhoto ? "Open folder" : "Open PDF";
-                _folderLink.Visible = !perPhoto;
+                int pages = result.Written.Sum(w => w.Info.Pages), ocr = result.Written.Sum(w => w.Info.OcrPages);
+                long bytes = written.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
+                string size = bytes > 1 << 20 ? $"{bytes / 1048576.0:0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+                string read = ocr > 0 ? $", {ocr} read by OCR" : "";
+                SetStatus(perFile
+                    ? $"Made {written.Count} PDFs – {pages} pages{read}, {size}, {sw.Elapsed.TotalSeconds:0} s."
+                    : $"Made {Path.GetFileName(written[0])} – {pages} page{(pages == 1 ? "" : "s")}{read}, {size}.", links: true);
+                _openLink.Text = perFile ? "Open folder" : "Open PDF";
+                _folderLink.Visible = !perFile;
                 _scene.Celebrate();
             }
             else SetStatus("No PDF was made.");
-            if (result.Failed.Count > 0)
+            var notes = result.Notes.Distinct().ToList();
+            if (result.Failed.Count > 0 || notes.Count > 0)
             {
-                string list = string.Join("\n", result.Failed.Take(12).Select(f => $"• {Path.GetFileName(f.File)}: {f.Error}"));
-                if (result.Failed.Count > 12) list += $"\n…and {result.Failed.Count - 12} more.";
-                MessageBox.Show(this, $"{result.Failed.Count} photo{(result.Failed.Count == 1 ? " was" : "s were")} skipped:\n\n{list}", "Pandrew", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                var text = new System.Text.StringBuilder();
+                if (result.Failed.Count > 0)
+                {
+                    text.AppendLine($"{result.Failed.Count} file{(result.Failed.Count == 1 ? " was" : "s were")} left out:\n");
+                    foreach (var f in result.Failed.Take(12)) text.AppendLine($"• {Path.GetFileName(f.File)}: {f.Error}");
+                    if (result.Failed.Count > 12) text.AppendLine($"…and {result.Failed.Count - 12} more.");
+                }
+                if (notes.Count > 0)
+                {
+                    if (text.Length > 0) text.AppendLine();
+                    foreach (var n in notes.Take(8)) text.AppendLine("• " + n);
+                }
+                MessageBox.Show(this, text.ToString().TrimEnd(), "Pandrew", MessageBoxButtons.OK, result.Failed.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
             }
         }
         catch (OperationCanceledException) { SetStatus("Cancelled. Nothing was saved."); }
         catch (Exception ex)
         {
             SetStatus("Something went wrong.");
-            MessageBox.Show(this, Converter.Friendly(ex), "Pandrew", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, AllToPdf.Friendly(ex), "Pandrew", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -599,6 +698,17 @@ internal sealed class MainForm : Form
             UpdateState();
             if (_closeAfterWork) BeginInvoke(Close);
         }
+    }
+
+    /// <summary>Gives a finished PDF its new name in the same folder, never overwriting another file.</summary>
+    private static string RenameTo(string path, string stem)
+    {
+        string dir = Path.GetDirectoryName(path)!;
+        stem = Converter.SafeName(stem);
+        if (string.Equals(Path.GetFileNameWithoutExtension(path), stem, StringComparison.OrdinalIgnoreCase)) return path;
+        string target = Converter.UniquePath(dir, stem, ".pdf", new());
+        try { File.Move(path, target); return target; }
+        catch { return path; }
     }
 
     private static void Open(string? path)
