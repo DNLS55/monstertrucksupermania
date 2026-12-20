@@ -9,10 +9,11 @@ public sealed record ProcessOutcome(int ExitCode, string Stdout, string Stderr, 
 public static class ProcessRunner
 {
     public static ProcessOutcome Run(string file, IEnumerable<string> args, string? stdin = null, string? workingDir = null,
-        TimeSpan? timeout = null, CancellationToken ct = default, IEnumerable<string>? removeEnv = null)
+        TimeSpan? timeout = null, CancellationToken ct = default, IEnumerable<string>? removeEnv = null, string? rawArguments = null)
     {
         var psi = new ProcessStartInfo(file)
         {
+            Arguments = rawArguments ?? "",
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -22,7 +23,7 @@ public static class ProcessRunner
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = workingDir ?? Path.GetTempPath(),
         };
-        foreach (var a in args) psi.ArgumentList.Add(a);
+        if (rawArguments is null) foreach (var a in args) psi.ArgumentList.Add(a);
         if (removeEnv is not null)
             foreach (var name in removeEnv) psi.Environment.Remove(name);
 
@@ -34,17 +35,21 @@ public static class ProcessRunner
         p.Start();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
-        try
+        // Written in the background: a program that never reads its input must not stop the time limit or Cancel.
+        var feeding = Task.Run(() =>
         {
-            if (stdin is not null)
+            try
             {
-                var bytes = new UTF8Encoding(false).GetBytes(stdin);
-                p.StandardInput.BaseStream.Write(bytes);
-                p.StandardInput.BaseStream.Flush();
+                if (stdin is not null)
+                {
+                    var bytes = new UTF8Encoding(false).GetBytes(stdin);
+                    p.StandardInput.BaseStream.Write(bytes);
+                    p.StandardInput.BaseStream.Flush();
+                }
+                p.StandardInput.Close();
             }
-            p.StandardInput.Close();
-        }
-        catch (IOException) { /* the program closed its input early; its output says why */ }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { /* it closed its input early */ }
+        });
 
         var limit = timeout ?? TimeSpan.FromMinutes(2);
         var sw = Stopwatch.StartNew();
@@ -61,6 +66,7 @@ public static class ProcessRunner
             }
         }
         if (!timedOut) p.WaitForExit(); // flush the output readers
+        feeding.Wait(1000);
         lock (stdout) lock (stderr)
             return new ProcessOutcome(timedOut ? -1 : p.ExitCode, stdout.ToString(), stderr.ToString(), timedOut);
     }

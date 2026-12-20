@@ -578,6 +578,7 @@ internal sealed class MainForm : Form
             folder = Path.GetDirectoryName(output)!;
         }
         _settings.LastOutputFolder = folder;
+        if (smart) _names.AskConsentOnce(this, _settings);
 
         var options = new AllToPdfOptions
         {
@@ -619,16 +620,18 @@ internal sealed class MainForm : Form
                     using var gate = new SemaphoreSlim(3);
                     var renames = result.Written.Select(async (w, i) =>
                     {
-                        await gate.WaitAsync(token);
+                        bool entered = false;
                         try
                         {
+                            await gate.WaitAsync(token);
+                            entered = true;
                             string name = await _names.BestAsync(w.Info, _settings, token);
                             written[i] = RenameTo(w.Path, name);
                         }
-                        catch (OperationCanceledException) { }
+                        catch (OperationCanceledException) { /* the PDF keeps its first name */ }
                         catch (Exception ex) { lock (_log) _log.Add($"naming {w.Path}: {ex.Message}"); }
-                        finally { gate.Release(); }
-                        SetStatus($"Naming {Interlocked.Increment(ref done)} of {result.Written.Count} from their contents…");
+                        finally { if (entered) gate.Release(); }
+                        if (!token.IsCancellationRequested) SetStatus($"Naming {Interlocked.Increment(ref done)} of {result.Written.Count} from their contents…");
                     }).ToList();
                     await Task.WhenAll(renames);
                 }

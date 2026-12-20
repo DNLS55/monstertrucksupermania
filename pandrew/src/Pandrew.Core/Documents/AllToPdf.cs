@@ -75,7 +75,7 @@ public static class AllToPdf
                 progress?.Report(new ConvertProgress(i, jobs.Count, Path.GetFileName(jobs[i].Path)));
                 ct.ThrowIfCancellationRequested();
                 if (i == 0) asm.Info.SourceName = Path.GetFileNameWithoutExtension(jobs[i].Path);
-                int before = asm.PageCount;
+                var before = asm.Mark();
                 try { asm.Add(jobs[i], depth: 0, ct, msg => progress?.Report(new ConvertProgress(i, jobs.Count, msg))); }
                 catch (Exception ex) when (ex is not OperationCanceledException && !asm.Broken)
                 {
@@ -172,7 +172,7 @@ public static class AllToPdf
                 }
                 return;
             }
-            if (IsPdf(path)) { AddPdf(path, ct, status, name); return; }
+            if (IsPdf(path, ext)) { AddPdf(path, ct, status, name); return; }
             if (MailToHtml.Handles(ext))
             {
                 status(name + " – reading the e-mail");
@@ -186,9 +186,11 @@ public static class AllToPdf
                     foreach (var att in mail.Attachments)
                     {
                         if (!LooksSupported(att)) { Notes.Add($"{name}: the attachment “{Path.GetFileName(att)}” is not a kind of file Pandrew can put in a PDF."); continue; }
+                        var mark = Mark();
                         try { Add(new PhotoJob(att), depth + 1, ct, status); }
                         catch (Exception ex) when (ex is not OperationCanceledException && !Broken)
                         {
+                            Rollback(mark);
                             Notes.Add($"{name}: the attachment “{Path.GetFileName(att)}” was left out ({Friendly(ex)})");
                         }
                     }
@@ -205,12 +207,17 @@ public static class AllToPdf
             AddViaConverters(path, ct, status, name);
         }
 
-        private static bool IsPdf(string path)
+        /// <summary>
+        /// A .pdf may have a little junk before its header (the format allows up to 1 KB); any other file must start
+        /// with it – a text file or e-mail that merely mentions “%PDF-1.4” is not a PDF.
+        /// </summary>
+        internal static bool IsPdf(string path, string ext)
         {
             using var fs = File.OpenRead(path);
             var head = new byte[1024];
             int n = fs.Read(head);
-            return Encoding.ASCII.GetString(head, 0, n).Contains("%PDF-");
+            int at = Encoding.ASCII.GetString(head, 0, n).IndexOf("%PDF-", StringComparison.Ordinal);
+            return at == 0 || (at > 0 && ext == ".pdf");
         }
 
         private void AddViaConverters(string path, CancellationToken ct, Action<string> status, string shownName)
@@ -311,9 +318,21 @@ public static class AllToPdf
             Info.Text = _text.ToString();
         }
 
-        public void Rollback(int pageCount)
+        /// <summary>Where the document stands now, so a file that fails half-way can be taken out again completely.</summary>
+        public readonly record struct Checkpoint(int Pages, int TextLength, string? Title, int OcrPages, string? Subject, string? From, DateTimeOffset? Date);
+
+        public Checkpoint Mark() => new(_pages.Count, _text.Length, Info.Title, Info.OcrPages, Info.MailSubject, Info.MailFrom, Info.MailDate);
+
+        public void Rollback(Checkpoint c)
         {
-            if (_pages.Count > pageCount) _pages.RemoveRange(pageCount, _pages.Count - pageCount);
+            if (_pages.Count > c.Pages) _pages.RemoveRange(c.Pages, _pages.Count - c.Pages);
+            if (_text.Length > c.TextLength) _text.Length = c.TextLength;
+            Info.Text = _text.ToString();
+            Info.Title = c.Title;
+            Info.OcrPages = c.OcrPages;
+            Info.MailSubject = c.Subject;
+            Info.MailFrom = c.From;
+            Info.MailDate = c.Date;
             Info.Pages = _pages.Count;
         }
 

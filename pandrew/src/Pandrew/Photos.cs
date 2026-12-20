@@ -109,7 +109,8 @@ internal static class DocThumbs
             using var fs = File.OpenRead(path);
             var head = new byte[1024];
             int n = fs.Read(head);
-            return System.Text.Encoding.ASCII.GetString(head, 0, n).Contains("%PDF-");
+            int at = System.Text.Encoding.ASCII.GetString(head, 0, n).IndexOf("%PDF-", StringComparison.Ordinal);
+            return at == 0 || (at > 0 && Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase));
         }
         catch { return false; }
     }

@@ -75,7 +75,7 @@ public class DocumentTests
     private static string PdfToText(string pdf, params string[] extra)
     {
         var exe = ProcessRunner.Find("pdftotext") ?? throw new SkipException("pdftotext");
-        return ProcessRunner.Run(exe, extra.Concat(new[] { pdf, "-" })).Stdout;
+        return ProcessRunner.Run(exe, new[] { "-enc", "UTF-8" }.Concat(extra).Concat(new[] { pdf, "-" })).Stdout;
     }
 
     private static int Pages(string pdf) => UglyToad.PdfPig.PdfDocument.Open(pdf).NumberOfPages;
@@ -228,6 +228,54 @@ public class DocumentTests
         Assert.Equal("2024-05-14 E-mail – Blue Lamp Records – Your order 5512 has shipped", name.Name);
     }
 
+    [Theory]
+    [InlineData("<style>@import url(https://t.example/a.css); p{color:red}</style>")]
+    [InlineData("<img src=https://t.example/p.gif>")]
+    [InlineData("<img srcset=\"https://t.example/p.gif 1x\">")]
+    [InlineData("<svg><image href=\"https://t.example/p.gif\"/></svg>")]
+    [InlineData("<svg/onload=alert(1)>")]
+    [InlineData("<img src=\"x\"/onerror=alert(1)>")]
+    [InlineData("<scr<script></script>ipt>alert(1)</script>")]
+    [InlineData("<div style=\"background:url( 'https://t.example/bg.png')\">x</div>")]
+    [InlineData("<a href=\"javascript:alert(1)\">x</a>")]
+    public void Mail_html_cannot_load_anything_or_run_script(string body)
+    {
+        string clean = MailToHtml.CleanHtml("<html><body>" + body + "</body></html>", _ => null);
+        Assert.DoesNotContain("t.example", clean);
+        foreach (var bad in new[] { "<script", "onload", "onerror", "javascript:", "@import" })
+            Assert.DoesNotContain(bad, clean, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Content-Security-Policy", MailToHtml.Convert(D("order.eml"), Path.Combine(Tmp(), "a")).Html);
+    }
+
+    [Fact]
+    public void Ordinary_links_in_mails_are_kept()
+    {
+        string clean = MailToHtml.CleanHtml("<body><a href=\"https://shop.example/track\">Track</a></body>", _ => null);
+        Assert.Contains("https://shop.example/track", clean);
+    }
+
+    [Fact]
+    public void A_text_file_that_mentions_pdf_is_not_a_pdf()
+    {
+        string dir = Tmp(), txt = Path.Combine(dir, "note.txt");
+        File.WriteAllText(txt, "This file talks about %PDF-1.4 headers.");
+        var r = Run(Path.Combine(dir, "out.pdf"), Kit(), OutputMode.OnePdf, txt);
+        if (!new LibreOfficeConverter().IsAvailable) return;
+        Assert.Empty(r.Failed);
+    }
+
+    [Fact]
+    public void A_failed_first_file_does_not_name_the_document()
+    {
+        string dir = Tmp(), bad = Path.Combine(dir, "broken.eml");
+        File.WriteAllText(bad, "From: Spam Co <x@spam.example>\r\nSubject: Buy now\r\nContent-Type: text/html\r\n\r\n<p>hi</p>");
+        // No converters at all: the e-mail fails after its subject has been read.
+        var r = Run(Path.Combine(dir, "out.pdf"), new DocumentToolkit(), OutputMode.OnePdf, bad, D("stamped.png"));
+        Assert.Single(r.Failed);
+        Assert.Null(r.Written[0].Info.MailSubject);
+        Assert.Equal(1, r.Written[0].Info.Pages);
+    }
+
     [Fact]
     public void Markdown_and_csv_basics()
     {
@@ -361,6 +409,35 @@ public class NamingTests
             Assert.DoesNotContain("--bare", seen);
         }
         finally { Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", null); }
+    }
+
+    [Fact]
+    public void Api_key_sign_ins_are_detected_and_skipped()
+    {
+        string home = Path.Combine(Path.GetTempPath(), "pandrew-home-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(home, ".claude"));
+        Directory.CreateDirectory(Path.Combine(home, ".codex"));
+        var claude = new AiNamer(AiHelper.Claude, "/bin/true");
+        var codex = new AiNamer(AiHelper.ChatGpt, "/bin/true");
+        Assert.Null(claude.ApiBillingReason(home));
+        File.WriteAllText(Path.Combine(home, ".claude", "settings.json"), "{ \"env\": { \"ANTHROPIC_API_KEY\": \"sk-x\" } }");
+        Assert.NotNull(claude.ApiBillingReason(home));
+        File.WriteAllText(Path.Combine(home, ".claude", "settings.json"), "{ \"apiKeyHelper\": \"~/get-key.sh\" }");
+        Assert.NotNull(claude.ApiBillingReason(home));
+        File.WriteAllText(Path.Combine(home, ".claude", "settings.json"), "{ }");
+        File.WriteAllText(Path.Combine(home, ".claude.json"), "{ \"primaryApiKey\": \"sk-x\" }");
+        Assert.NotNull(claude.ApiBillingReason(home));
+        File.WriteAllText(Path.Combine(home, ".codex", "auth.json"), "{ \"OPENAI_API_KEY\": null, \"tokens\": { \"id_token\": \"t\" } }");
+        Assert.Null(codex.ApiBillingReason(home));
+        File.WriteAllText(Path.Combine(home, ".codex", "auth.json"), "{ \"OPENAI_API_KEY\": \"sk-x\" }");
+        Assert.NotNull(codex.ApiBillingReason(home));
+    }
+
+    [Fact]
+    public void Cmd_lines_quote_everything_and_refuse_percent_signs()
+    {
+        Assert.Equal("/d /s /c \"\"C:\\Users\\Jo & Al\\claude.cmd\" \"-p\" \"\"\"", AiNamer.CmdLine(new[] { @"C:\Users\Jo & Al\claude.cmd", "-p", "" }));
+        Assert.Throws<InvalidOperationException>(() => AiNamer.CmdLine(new[] { "%PATH%" }));
     }
 
     [Fact]

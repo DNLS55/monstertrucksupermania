@@ -1,6 +1,5 @@
 using Pandrew.Core.Documents;
 using Windows.Data.Pdf;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 namespace Pandrew;
@@ -8,21 +7,34 @@ namespace Pandrew;
 /// <summary>Draws PDF pages with the PDF renderer built into Windows (the one Edge's ancestors used).</summary>
 internal sealed class WindowsPdfRenderer : IPdfRasterizer
 {
-    private string? _path;
+    private string? _key;
     private PdfDocument? _doc;
     private readonly object _lock = new();
 
+    /// <summary>Reads the file into memory first, so the user's PDF is never kept locked.</summary>
     public static PdfDocument Load(string path)
     {
-        var file = StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask().GetAwaiter().GetResult();
-        return PdfDocument.LoadFromFileAsync(file).AsTask().GetAwaiter().GetResult();
+        var bytes = File.ReadAllBytes(path);
+        var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(bytes);
+            writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+            writer.FlushAsync().AsTask().GetAwaiter().GetResult();
+            writer.DetachStream();
+        }
+        stream.Seek(0);
+        return PdfDocument.LoadFromStreamAsync(stream).AsTask().GetAwaiter().GetResult();
     }
 
     public RenderedPage Render(string pdfPath, int pageIndex, int longSidePx)
     {
         lock (_lock)
         {
-            if (_path != pdfPath) { _doc = Load(pdfPath); _path = pdfPath; }
+            // Keyed on size and time as well as the name: a file replaced since the last run is read again.
+            var fi = new FileInfo(pdfPath);
+            string key = $"{fi.FullName}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+            if (_key != key) { _doc = null; _doc = Load(pdfPath); _key = key; }
             return RenderPage(_doc!, pageIndex, longSidePx);
         }
     }

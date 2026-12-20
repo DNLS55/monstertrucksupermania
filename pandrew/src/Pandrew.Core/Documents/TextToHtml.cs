@@ -38,8 +38,8 @@ public static class TextToHtml
         </style>
         """;
 
-    public static string Page(string title, string body) =>
-        $"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{E(title)}</title>{Style}</head><body>{body}</body></html>";
+    public static string Page(string title, string body, string extraHead = "") =>
+        $"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">{extraHead}<title>{E(title)}</title>{Style}</head><body>{body}</body></html>";
 
     public static string Convert(string path)
     {

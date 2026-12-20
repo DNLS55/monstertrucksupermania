@@ -20,14 +20,41 @@ internal sealed class NameService
     public async Task<string> BestAsync(DocumentInfo info, Settings s, CancellationToken ct)
     {
         var offline = DocumentNamer.Suggest(info);
-        var asks = Enabled(s).Select(n => Task.Run(() => n.Suggest(info, offline, ct), ct)).ToList();
-        foreach (var t in asks)
+        // Once one helper has answered, the other is stopped rather than left running.
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var asks = Enabled(s).Select(n => Task.Run(() => n.Suggest(info, offline, done.Token), done.Token)).ToList();
+        try
         {
-            try { if ((await t).Name is { } name) return name; }
-            catch (OperationCanceledException) { throw; }
-            catch { }
+            foreach (var t in asks)
+            {
+                try { if ((await t).Name is { } name) return name; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                catch (Exception) when (!ct.IsCancellationRequested) { }
+            }
+            return offline.Name;
         }
-        return offline.Name;
+        finally
+        {
+            done.Cancel();
+            try { await Task.WhenAll(asks); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// The first time Claude Code or Codex is found, asks once whether to use them, and remembers the answer.
+    /// </summary>
+    public void AskConsentOnce(IWin32Window owner, Settings s)
+    {
+        if (s.AiConsentAsked || (!Claude.IsInstalled && !ChatGpt.IsInstalled)) return;
+        string which = string.Join(" and ", new[] { Claude.IsInstalled ? "Claude (Claude Code)" : null, ChatGpt.IsInstalled ? "ChatGPT (Codex)" : null }.Where(x => x is not null));
+        var answer = MessageBox.Show(owner,
+            $"Pandrew found {which} on this computer.\n\nShould it also ask them to suggest names? To do that, Pandrew sends up to " +
+            "6,000 characters of each document’s text through them, signed in with your own subscription (never an API key).\n\n" +
+            "Without them, Pandrew still suggests names on its own, entirely on this computer. You can change this later in the naming window.",
+            "Pandrew – names from Claude and ChatGPT", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        s.AskClaude = s.AskChatGpt = answer == DialogResult.Yes;
+        s.AiConsentAsked = true;
+        s.Save();
     }
 }
 
@@ -86,8 +113,8 @@ internal sealed class NameDialog : Form
 
         var askClaude = new CheckBox { Text = "Ask Claude", Checked = settings.AskClaude, AutoSize = true, Enabled = service.Claude.IsInstalled };
         var askGpt = new CheckBox { Text = "Ask ChatGPT", Checked = settings.AskChatGpt, AutoSize = true, Enabled = service.ChatGpt.IsInstalled };
-        askClaude.CheckedChanged += (_, _) => settings.AskClaude = askClaude.Checked;
-        askGpt.CheckedChanged += (_, _) => settings.AskChatGpt = askGpt.Checked;
+        askClaude.CheckedChanged += (_, _) => { settings.AskClaude = askClaude.Checked; settings.AiConsentAsked = true; };
+        askGpt.CheckedChanged += (_, _) => { settings.AskChatGpt = askGpt.Checked; settings.AiConsentAsked = true; };
         var privacy = new Label
         {
             AutoSize = true, MaximumSize = new Size(600, 0), ForeColor = Theme.Muted, Font = Theme.TextFont(8),

@@ -117,11 +117,13 @@ public sealed class PdfWriter : IDisposable
                 string t = word.Text.Trim();
                 if (t.Length == 0 || word.W <= 0 || word.H <= 0) continue;
                 double fs = Math.Max(1, word.H * h);
-                double bw = word.W * w;
-                double tz = Math.Clamp(100 * bw / (fs * 0.5 * t.Length), 1, 10000);
+                // With a following word on the line, the space is stretched over the gap, so selection runs on smoothly.
+                bool more = i < line.Words.Count - 1 && line.Words[i + 1].X > word.X + word.W;
+                string shown = more ? t + " " : t;
+                double bw = (more ? line.Words[i + 1].X - word.X : word.W) * w;
+                double tz = Math.Clamp(100 * bw / (fs * 0.5 * shown.Length), 1, 10000);
                 double px = x0 + word.X * w;
                 double py = y0 + (1 - word.Y - word.H) * h + 0.2 * fs;
-                string shown = i < line.Words.Count - 1 ? t + " " : t;
                 cs.Append($"/F0 {F(fs)} Tf {F(tz)} Tz 1 0 0 1 {F(px)} {F(py)} Tm <");
                 foreach (byte b in Encoding.BigEndianUnicode.GetBytes(shown)) cs.Append(b.ToString("X2"));
                 cs.Append("> Tj\n");

@@ -70,24 +70,77 @@ public sealed class AiNamer
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Why this helper would bill through an API key instead of the subscription, or null when it looks fine.
+    /// Removing environment variables is not enough: the helpers keep their own sign-in and settings files.
+    /// </summary>
+    public string? ApiBillingReason(string? home = null)
+    {
+        home ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        try
+        {
+            if (Helper == AiHelper.Claude)
+            {
+                string cfg = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d ? d : Path.Combine(home, ".claude");
+                foreach (var settings in new[] { Path.Combine(cfg, "settings.json"), Path.Combine(cfg, "settings.local.json") })
+                {
+                    if (!File.Exists(settings)) continue;
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings), new System.Text.Json.JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = System.Text.Json.JsonCommentHandling.Skip });
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("apiKeyHelper", out var helper) && helper.ValueKind == System.Text.Json.JsonValueKind.String && helper.GetString()!.Length > 0)
+                        return "uses an API key (apiKeyHelper)";
+                    if (root.TryGetProperty("env", out var env) && env.ValueKind == System.Text.Json.JsonValueKind.Object)
+                        foreach (var v in BillingVariables)
+                            if (env.TryGetProperty(v, out var val) && val.ValueKind == System.Text.Json.JsonValueKind.String && val.GetString()!.Length > 0)
+                                return $"uses an API key ({v} in its settings)";
+                }
+                string state = Path.Combine(home, ".claude.json");
+                if (File.Exists(state))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(state));
+                    if (doc.RootElement.TryGetProperty("primaryApiKey", out var key) && key.ValueKind == System.Text.Json.JsonValueKind.String && key.GetString()!.Length > 0)
+                        return "signed in with an API key, not a subscription";
+                }
+            }
+            else
+            {
+                string dir = Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } d ? d : Path.Combine(home, ".codex");
+                string auth = Path.Combine(dir, "auth.json");
+                if (File.Exists(auth))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(auth));
+                    var root = doc.RootElement;
+                    bool hasKey = root.TryGetProperty("OPENAI_API_KEY", out var key) && key.ValueKind == System.Text.Json.JsonValueKind.String && key.GetString()!.Length > 0;
+                    bool hasTokens = root.TryGetProperty("tokens", out var tokens) && tokens.ValueKind == System.Text.Json.JsonValueKind.Object;
+                    if (hasKey && !hasTokens) return "signed in with an API key, not a ChatGPT plan";
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        return null;
+    }
+
     /// <summary>Asks the helper. Returns null, with a reason, when it is not installed, not signed in, offline or slow.</summary>
     public (string? Name, string? Problem) Suggest(DocumentInfo info, NameSuggestion offline, CancellationToken ct = default)
     {
         if (Executable is null) return (null, "not installed");
+        if (ApiBillingReason() is { } billing) return (null, billing + " – skipped");
         string work = Path.Combine(Path.GetTempPath(), "pandrew-ask-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try
         {
             string input = Prompt(info, offline);
-            var (file, prefix) = Launcher(Executable);
+            var (file, prefix, viaCmd) = Launcher(Executable);
+            ProcessOutcome Run(string[] args, string stdin) => ProcessRunner.Run(file, args, stdin, work, Timeout, ct, BillingVariables,
+                viaCmd ? CmdLine(args) : null);
             ProcessOutcome r;
             if (Helper == AiHelper.Claude)
             {
                 string[] Args(bool withModel) => prefix.Concat(new[] { "-p", Instructions, "--output-format", "text", "--tools", "",
                     "--no-session-persistence", "--strict-mcp-config" }).Concat(withModel ? new[] { "--model", "haiku" } : Array.Empty<string>()).ToArray();
-                r = ProcessRunner.Run(file, Args(true), input, work, Timeout, ct, BillingVariables);
+                r = Run(Args(true), input);
                 if (!r.TimedOut && (r.ExitCode != 0 || r.Stdout.Trim().Length == 0) && Mentions(r, "model"))
-                    r = ProcessRunner.Run(file, Args(false), input, work, Timeout, ct, BillingVariables);
+                    r = Run(Args(false), input);
                 if (r.TimedOut) return (null, "took too long");
                 if (r.ExitCode != 0) return (null, Explain(r));
                 return Clean(r.Stdout) is { } name ? (name, null) : (null, "gave no usable name");
@@ -97,7 +150,7 @@ public sealed class AiNamer
                 string answer = Path.Combine(work, "answer.txt");
                 var args = prefix.Concat(new[] { "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never",
                     "-o", answer, "-" }).ToArray();
-                r = ProcessRunner.Run(file, args, Instructions + "\n\n" + input, work, Timeout, ct, BillingVariables);
+                r = Run(args, Instructions + "\n\n" + input);
                 if (r.TimedOut) return (null, "took too long");
                 string text = File.Exists(answer) ? File.ReadAllText(answer) : "";
                 if (r.ExitCode != 0 && text.Length == 0) return (null, Explain(r));
@@ -129,10 +182,10 @@ public sealed class AiNamer
     /// How to start the program. An npm “.cmd” shim is started through node directly when possible, so no text ever
     /// passes through cmd.exe’s quoting rules; otherwise through cmd.exe with fixed, harmless arguments only.
     /// </summary>
-    internal static (string File, string[] Prefix) Launcher(string exe)
+    internal static (string File, string[] Prefix, bool ViaCmd) Launcher(string exe)
     {
         if (!exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) && !exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
-            return (exe, Array.Empty<string>());
+            return (exe, Array.Empty<string>(), false);
         string dir = Path.GetDirectoryName(exe)!;
         try
         {
@@ -141,11 +194,27 @@ public sealed class AiNamer
             if (m.Success && node is not null)
             {
                 string script = Path.Combine(dir, m.Groups[1].Value);
-                if (File.Exists(script)) return (node, new[] { script });
+                if (File.Exists(script)) return (node, new[] { script }, false);
             }
         }
         catch (IOException) { }
-        return (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", new[] { "/d", "/c", exe });
+        // cmd.exe expands %VAR% even inside quotes: refuse such paths rather than risk running something else.
+        if (exe.IndexOfAny(new[] { '%', '"', '!' }) >= 0) throw new InvalidOperationException("the helper's path has characters cmd.exe cannot pass safely");
+        return (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", new[] { exe }, true);
+    }
+
+    /// <summary>
+    /// The whole command line for cmd.exe: /d /s /c "…" with every argument in double quotes (inside quotes, &amp; | &lt; &gt; ^
+    /// are plain characters). Only Pandrew's own fixed arguments pass through here; the document text goes on stdin.
+    /// </summary>
+    internal static string CmdLine(IEnumerable<string> args)
+    {
+        var parts = args.Select(a =>
+        {
+            if (a.IndexOfAny(new[] { '"', '%', '!', '\r', '\n' }) >= 0) throw new InvalidOperationException("argument not safe for cmd.exe");
+            return "\"" + a + "\"";
+        });
+        return "/d /s /c \"" + string.Join(" ", parts) + "\"";
     }
 
     /// <summary>Turns the helper's answer into a safe file name, or null when it is not one.</summary>

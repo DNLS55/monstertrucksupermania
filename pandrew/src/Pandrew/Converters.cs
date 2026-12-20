@@ -36,6 +36,7 @@ internal sealed class OfficeConverter : IDocumentConverter
     {
         Exception? error = null;
         var started = DateTime.Now;
+        var before = OfficePids();
         // Office automation wants a single-threaded apartment; a dialog box inside Office would block forever,
         // so the work runs on its own thread with a time limit.
         var thread = new Thread(() =>
@@ -50,7 +51,7 @@ internal sealed class OfficeConverter : IDocumentConverter
         {
             if (ct.IsCancellationRequested || DateTime.Now - started > limit)
             {
-                KillStarted(started);
+                KillOurs(before);
                 ct.ThrowIfCancellationRequested();
                 throw new InvalidOperationException($"{Name} took too long (it may be showing a message box).");
             }
@@ -64,28 +65,35 @@ internal sealed class OfficeConverter : IDocumentConverter
     private void Run(string input, string output)
     {
         dynamic? app = null, doc = null;
+        bool alreadyInUse = false;
         try
         {
             app = Activator.CreateInstance(_type!)!;
             switch (_app)
             {
                 case App.Word:
-                    app.Visible = false;
+                    alreadyInUse = app.Documents.Count > 0;
                     app.DisplayAlerts = 0; // wdAlertsNone
                     app.AutomationSecurity = 3; // msoAutomationSecurityForceDisable: no macros
-                    doc = app.Documents.Open(input, false, true, false); // FileName, ConfirmConversions, ReadOnly, AddToRecentFiles
+                    if (!alreadyInUse) app.Visible = false;
+                    // FileName, ConfirmConversions, ReadOnly, AddToRecentFiles, PasswordDocument: a wrong dummy password makes a
+                    // protected file fail at once instead of showing a password box nobody can see.
+                    doc = app.Documents.Open(input, false, true, false, "pandrew-no-password");
                     doc.ExportAsFixedFormat(output, 17); // wdExportFormatPDF
                     doc.Close(0);
                     break;
                 case App.Excel:
-                    app.Visible = false;
+                    alreadyInUse = app.Workbooks.Count > 0;
                     app.DisplayAlerts = false;
                     app.AutomationSecurity = 3;
-                    doc = app.Workbooks.Open(input, 0, true); // Filename, UpdateLinks, ReadOnly
+                    if (!alreadyInUse) app.Visible = false;
+                    doc = app.Workbooks.Open(input, 0, true, Type.Missing, "pandrew-no-password"); // Filename, UpdateLinks, ReadOnly, Format, Password
                     doc.ExportAsFixedFormat(0, output); // xlTypePDF
                     doc.Close(false);
                     break;
                 case App.PowerPoint:
+                    // PowerPoint runs only once: this may be the copy the user is working in. Never close that one.
+                    alreadyInUse = app.Presentations.Count > 0;
                     app.AutomationSecurity = 3;
                     doc = app.Presentations.Open(input, -1, 0, 0); // FileName, ReadOnly, Untitled, WithWindow
                     doc.SaveAs(output, 32); // ppSaveAsPDF
@@ -95,18 +103,22 @@ internal sealed class OfficeConverter : IDocumentConverter
         }
         finally
         {
-            try { app?.Quit(); } catch { }
+            if (!alreadyInUse) try { app?.Quit(); } catch { }
             if (doc is not null) try { Marshal.FinalReleaseComObject(doc); } catch { }
             if (app is not null) try { Marshal.FinalReleaseComObject(app); } catch { }
         }
     }
 
-    private void KillStarted(DateTime since)
+    private string ExeName => _app switch { App.Word => "WINWORD", App.Excel => "EXCEL", _ => "POWERPNT" };
+
+    private HashSet<int> OfficePids() => Process.GetProcessesByName(ExeName).Select(p => p.Id).ToHashSet();
+
+    /// <summary>Stops only an Office process that Pandrew itself started (one that was not running before).</summary>
+    private void KillOurs(HashSet<int> before)
     {
-        string exe = _app switch { App.Word => "WINWORD", App.Excel => "EXCEL", _ => "POWERPNT" };
-        foreach (var p in Process.GetProcessesByName(exe))
+        foreach (var p in Process.GetProcessesByName(ExeName))
         {
-            try { if (p.StartTime >= since.AddSeconds(-2) && p.MainWindowHandle == IntPtr.Zero) p.Kill(); } catch { }
+            try { if (!before.Contains(p.Id)) p.Kill(); } catch { }
         }
     }
 }

@@ -35,6 +35,7 @@ public static class MailToHtml
             {
                 if (!inline.TryGetValue(cid, out var part)) return null;
                 usedInline.Add(part);
+                if (part.Content is null) return null;
                 using var ms = new MemoryStream();
                 part.Content.DecodeTo(ms);
                 return $"data:{part.ContentType.MimeType};base64,{System.Convert.ToBase64String(ms.ToArray())}";
@@ -46,15 +47,15 @@ public static class MailToHtml
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var att in msg.Attachments)
         {
-            if (att is MimePart mp && !usedInline.Contains(mp))
+            if (att is MimePart { Content: not null } mp && !usedInline.Contains(mp))
             {
-                string target = Converter.UniquePath(dir, Path.GetFileNameWithoutExtension(Converter.SafeName(mp.FileName ?? "attachment")),
-                    Path.GetExtension(mp.FileName ?? ""), names);
+                string safe = Converter.SafeName(mp.FileName ?? "attachment");
+                string target = Converter.UniquePath(dir, Path.GetFileNameWithoutExtension(safe), Path.GetExtension(safe), names);
                 using var fs = File.Create(target);
                 mp.Content.DecodeTo(fs);
                 saved.Add(target);
             }
-            else if (att is MessagePart inner)
+            else if (att is MessagePart { Message: not null } inner)
             {
                 string target = Converter.UniquePath(dir, Converter.SafeName(inner.Message.Subject ?? "forwarded message"), ".eml", names);
                 using var fs = File.Create(target);
@@ -71,7 +72,7 @@ public static class MailToHtml
             ("Date", date?.ToString("dddd d MMMM yyyy, HH:mm") ?? ""),
             ("Attachments", string.Join(", ", saved.Select(Path.GetFileName))),
         });
-        return new MailPage(TextToHtml.Page(msg.Subject ?? "E-mail", head + body), msg.Subject ?? "", FriendlyFrom(msg.From), date, saved);
+        return new MailPage(TextToHtml.Page(msg.Subject ?? "E-mail", head + body, Csp), msg.Subject ?? "", FriendlyFrom(msg.From), date, saved);
     }
 
     private static string FriendlyFrom(InternetAddressList from) =>
@@ -95,8 +96,8 @@ public static class MailToHtml
         {
             if (a is MsgReader.Outlook.Storage.Attachment att && !att.IsInline && att.Data is { Length: > 0 })
             {
-                string fn = att.FileName ?? "attachment";
-                string target = Converter.UniquePath(dir, Path.GetFileNameWithoutExtension(Converter.SafeName(fn)), Path.GetExtension(fn), names);
+                string safe = Converter.SafeName(att.FileName ?? "attachment");
+                string target = Converter.UniquePath(dir, Path.GetFileNameWithoutExtension(safe), Path.GetExtension(safe), names);
                 File.WriteAllBytes(target, att.Data);
                 saved.Add(target);
             }
@@ -117,7 +118,7 @@ public static class MailToHtml
             ("Date", date?.ToString("dddd d MMMM yyyy, HH:mm") ?? ""),
             ("Attachments", string.Join(", ", saved.Select(Path.GetFileName))),
         });
-        return new MailPage(TextToHtml.Page(msg.Subject ?? "E-mail", head + body), msg.Subject ?? "", from, date, saved);
+        return new MailPage(TextToHtml.Page(msg.Subject ?? "E-mail", head + body, Csp), msg.Subject ?? "", from, date, saved);
     }
 
     private static string Header(string subject, IEnumerable<(string Label, string Value)> rows)
@@ -134,18 +135,47 @@ public static class MailToHtml
     /// Keeps the body of an HTML mail but removes scripts, and pictures from the internet
     /// (they are often trackers that tell the sender when a mail was opened).
     /// </summary>
+    /// <summary>
+    /// Content-Security-Policy for mail pages: nothing may be fetched and no script may run; only pictures that came
+    /// inside the mail (data: URLs) and the mail's own styles. Edge enforces it; the cleaning below is a second line.
+    /// </summary>
+    public const string Csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:\">";
+
+    private const RegexOptions IC = RegexOptions.IgnoreCase | RegexOptions.Singleline;
+
     internal static string CleanHtml(string html, Func<string, string?> cidToData)
     {
-        var m = Regex.Match(html, @"<body[^>]*>(.*)</body>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
-        string styles = string.Concat(Regex.Matches(html, @"<style[^>]*>.*?</style>", RegexOptions.Singleline | RegexOptions.IgnoreCase).Select(x => x.Value));
+        var m = Regex.Match(html, @"<body[^>]*>(.*)</body>", IC);
+        string styles = string.Concat(Regex.Matches(html, @"<style[^>]*>.*?</style>", IC).Select(x => x.Value));
         string body = m.Success ? m.Groups[1].Value : html;
-        body = Regex.Replace(body, @"<script.*?</script>", "", RegexOptions.Singleline | RegexOptions.IgnoreCase);
-        body = Regex.Replace(body, @"<(iframe|object|embed|link|meta|base)\b[^>]*>", "", RegexOptions.IgnoreCase);
-        body = Regex.Replace(body, @"\son\w+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)", "", RegexOptions.IgnoreCase);
-        body = Regex.Replace(body, @"src\s*=\s*([""'])cid:([^""']+)\1", x =>
-            cidToData(x.Groups[2].Value) is { } data ? $"src=\"{data}\"" : "src=\"\"", RegexOptions.IgnoreCase);
-        body = Regex.Replace(body, @"(src|background)\s*=\s*([""'])\s*(https?:)?//[^""']*\2", "$1=\"\"", RegexOptions.IgnoreCase);
-        body = Regex.Replace(body, @"url\(\s*['""]?(https?:)?//[^)]*\)", "none", RegexOptions.IgnoreCase);
-        return styles + body;
+        string all = styles + body;
+        // Repeat until nothing changes, so that pieces cannot be nested to re-form a tag (<scr<script></script>ipt>).
+        for (int pass = 0; pass < 10; pass++)
+        {
+            string before = all;
+            all = Regex.Replace(all, @"<script\b.*?(</script\s*>|$)", "", IC);
+            all = Regex.Replace(all, @"</?(script|iframe|frame|frameset|object|embed|applet|link|meta|base|form|input|button|textarea|select|audio|video|source|track|portal|image|use|feimage)\b[^>]*>", "", IC);
+            // Event handlers, also after a slash: <svg/onload=…>, <img src=x/onerror=…>
+            all = Regex.Replace(all, @"[\s/]on[a-z]+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)", " ", IC);
+            all = Regex.Replace(all, @"(?:java|vb)script\s*:", "blocked:", IC);
+            all = Regex.Replace(all, @"@import[^;]*;?", "", IC);
+            if (all == before) break;
+        }
+        // Pictures that came inside the mail are kept as data: URLs; everything that points elsewhere is dropped.
+        all = Regex.Replace(all, @"\bsrc\s*=\s*([""']?)cid:([^""'\s>]+)\1", x =>
+            cidToData(x.Groups[2].Value) is { } data ? $"src=\"{data}\"" : "src=\"\"", IC);
+        all = Regex.Replace(all, @"\b(src|srcset|background|poster|href|xlink:href|data|lowsrc|dynsrc|action|formaction)\s*=\s*(""(?!data:)[^""]*""|'(?!data:)[^']*'|(?![""'])(?!data:)[^\s>]+)",
+            x => x.Groups[1].Value.Equals("href", StringComparison.OrdinalIgnoreCase) && IsLink(x.Groups[2].Value) ? x.Value : x.Groups[1].Value + "=\"\"", IC);
+        all = Regex.Replace(all, @"url\s*\(\s*(?!['""]?\s*data:)[^)]*\)", "none", IC);
+        all = Regex.Replace(all, @"\bimage-set\s*\(", "none(", IC);
+        return all;
+    }
+
+    /// <summary>An ordinary link in an &lt;a&gt; tag is harmless when printed: it is not fetched, only shown.</summary>
+    private static bool IsLink(string quoted)
+    {
+        string v = quoted.Trim('"', '\'', ' ');
+        return v.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || v.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || v.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || v.StartsWith('#');
     }
 }

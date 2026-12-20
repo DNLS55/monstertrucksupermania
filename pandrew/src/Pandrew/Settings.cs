@@ -16,8 +16,10 @@ internal sealed class Settings
     public string? LastOutputFolder { get; set; }
     public bool Ocr { get; set; } = true;
     public bool SmartNames { get; set; } = true;
-    public bool AskClaude { get; set; } = true;
-    public bool AskChatGpt { get; set; } = true;
+    // Off until the user says yes once: asking sends document text through the helper.
+    public bool AskClaude { get; set; }
+    public bool AskChatGpt { get; set; }
+    public bool AiConsentAsked { get; set; }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pandrew", "settings.json");
