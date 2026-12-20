@@ -17,7 +17,7 @@ body { font-family: 'Noto Serif', Georgia, 'Times New Roman', serif; color: #e9e
 #ammo .wname { font-size: 2vh; color: #b9a46a; letter-spacing: 0.3vh; text-transform: uppercase; }
 #prompt { position: absolute; left: 50%; bottom: 12vh; transform: translateX(-50%); font-size: 2.6vh; padding: 1vh 2.4vh; background: rgba(0,0,0,0.55); border: 1px solid rgba(200,180,120,0.35); border-radius: 0.6vh; white-space: nowrap; }
 #toast { position: absolute; left: 50%; top: 8vh; transform: translateX(-50%); font-size: 2.6vh; padding: 1.2vh 3vh; background: rgba(10,6,4,0.78); border-left: 0.5vh solid #9b1c1c; letter-spacing: 0.1vh; }
-#subtitle { position: absolute; left: 50%; bottom: 6vh; transform: translateX(-50%); width: 70vw; text-align: center; font-size: 3vh; line-height: 1.45; text-shadow: 0 0 0.6vh #000, 0 0 1.4vh #000; }
+#subtitle { position: fixed; z-index: 40; pointer-events: none; left: 50%; bottom: 4.5vh; transform: translateX(-50%); width: 80vw; max-width: 140vh; text-align: center; font-size: 3vh; line-height: 1.45; text-shadow: 0 0 0.6vh #000, 0 0 1.4vh #000; }
 #subtitle b { color: #d9b86a; font-weight: normal; }
 
 .btn-glyph { display: inline-flex; align-items: center; justify-content: center; width: 3.2vh; height: 3.2vh; border-radius: 50%; border: 0.25vh solid currentColor; font-family: Arial, sans-serif; font-size: 1.8vh; font-weight: bold; margin: 0 0.4vh; vertical-align: middle; line-height: 1; }
@@ -109,8 +109,8 @@ body { font-family: 'Noto Serif', Georgia, 'Times New Roman', serif; color: #e9e
 .dead { font-size: 12vh; letter-spacing: 2vh; color: #8f1212; text-shadow: 0 0 4vh rgba(140,0,0,0.6); }
 .results { font-size: 3vh; line-height: 1.9; color: #cfc6b2; text-align: center; margin-top: 4vh; }
 .rank { font-size: 14vh; color: #d9b86a; }
-.cine { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); width: 72vw; text-align: center; font-size: 3.1vh; line-height: 1.6; text-shadow: 0 0 1vh #000; }
-.letterbox::before, .letterbox::after { content: ''; position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+.cine { position: absolute; z-index: 2; left: 50%; bottom: 14vh; transform: translateX(-50%); width: 72vw; text-align: center; font-size: 3.1vh; line-height: 1.6; text-shadow: 0 0 1vh #000; }
+.letterbox::before, .letterbox::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 11vh; background: #000; }
 .letterbox::before { top: 0; } .letterbox::after { bottom: 0; }
 .room-name { position: absolute; left: 6vh; top: 6vh; font-size: 2.6vh; letter-spacing: 0.6vh; color: #cbbf9f; text-transform: uppercase; text-shadow: 0 0 1vh #000; }
 .room-name small { display: block; font-size: 1.8vh; color: #8a8170; letter-spacing: 0.3vh; margin-top: 0.6vh; }
@@ -118,3 +118,36 @@ body { font-family: 'Noto Serif', Georgia, 'Times New Roman', serif; color: #e9e
 .controls-list div { display: flex; justify-content: space-between; gap: 2vh; border-bottom: 1px solid rgba(201,190,160,0.15); padding-bottom: 0.8vh; }
 .controls-list span { color: #c9bea0; white-space: nowrap; }
 .controls-list b { font-weight: normal; color: #eee; text-align: right; }
+
+/* always-visible reminder of how to reach the menu */
+#corner { position: absolute; left: 4vh; bottom: 4vh; font-size: 1.9vh; color: rgba(233,226,208,0.62); letter-spacing: 0.15vh; text-shadow: 0 0 0.6vh #000; }
+#corner .btn-glyph { width: 2.6vh; height: 2.6vh; font-size: 1.4vh; margin-right: 0.6vh; }
+#corner span.sep { display: inline-block; width: 2.4vh; }
+/* tutorial card */
+#tutorial { position: absolute; left: 4vh; top: 5vh; width: 46vh; padding: 2vh 2.4vh; background: rgba(8,6,5,0.82); border-left: 0.5vh solid #b8923e; box-shadow: 0 0 3vh rgba(0,0,0,0.6); }
+#tutorial .tt { font-size: 1.7vh; color: #b8923e; letter-spacing: 0.35vh; text-transform: uppercase; }
+#tutorial .tx { font-size: 2.7vh; line-height: 1.45; margin-top: 1vh; }
+#tutorial .sk { font-size: 1.7vh; color: #8d877b; margin-top: 1.4vh; }
+#tutorial .bar { height: 0.4vh; background: rgba(255,255,255,0.1); margin-top: 1.4vh; }
+#tutorial .bar i { display: block; height: 100%; background: #b8923e; transition: width 0.4s; }
+#tutorial.done { border-left-color: #6fbf73; }
+/* how-to-play screen */
+.howto { position: absolute; left: 9vw; right: 9vw; top: 20vh; display: grid; grid-template-columns: 1.1fr 1fr; gap: 6vh; }
+.howto h3 { font-weight: normal; font-size: 2.2vh; color: #c9a96a; letter-spacing: 0.35vh; text-transform: uppercase; margin: 0 0 1.6vh; }
+.howto p { font-size: 2.2vh; line-height: 1.5; color: #d6cfbd; margin: 0 0 1.4vh; }
+.howto .controls-list { margin: 0; width: auto; grid-template-columns: 1fr; font-size: 2.1vh; }
+/* the opening: captions over the space shot */
+#intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; font-family: 'Helvetica Neue', Arial, sans-serif; color: #e9eef5; }
+#intro .cap { position: absolute; left: 7vw; bottom: 17vh; opacity: 0; transition: opacity 1.2s; }
+#intro .cap.on { opacity: 1; }
+#intro .cap .k { font-size: 1.8vh; letter-spacing: 0.8vh; color: #8fb3d9; }
+#intro .cap .v { font-size: 6.4vh; letter-spacing: 1.6vh; font-weight: 200; margin-top: 1vh; }
+#intro .cap .c { font-size: 1.9vh; letter-spacing: 0.45vh; color: #b9c4d2; margin-top: 1.2vh; font-variant-numeric: tabular-nums; }
+#intro .hud { position: absolute; right: 6vw; top: 8vh; text-align: right; font-size: 1.7vh; letter-spacing: 0.35vh; color: rgba(190,210,235,0.75); font-variant-numeric: tabular-nums; line-height: 1.8; }
+#intro .skip { position: absolute; right: 6vw; bottom: 6vh; font-size: 1.8vh; color: rgba(233,226,208,0.55); }
+#intro .cred { position: absolute; left: 7vw; bottom: 5vh; font-size: 1.3vh; color: rgba(200,210,225,0.4); letter-spacing: 0.1vh; }
+#intro .bars::before, #intro .bars::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+#intro .bars::before { top: 0; } #intro .bars::after { bottom: 0; }
+
+/* subtitles step aside while a menu is open */
+body.screen-on #subtitle { opacity: 0; }

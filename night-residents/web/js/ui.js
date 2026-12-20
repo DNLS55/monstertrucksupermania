@@ -14,18 +14,26 @@ let toastT = 0;
 export function toast(text, secs = 3) { const t = $('toast'); t.innerHTML = text; t.classList.remove('hidden'); toastT = secs; }
 let subQ = [], subT = 0;
 export function subtitle(lines) { subQ.push(...(Array.isArray(lines) ? lines : [lines])); if (subT <= 0) nextSub(); }
-function nextSub() { const s = $('subtitle'); const l = subQ.shift(); if (!l) { s.classList.add('hidden'); subT = 0; return; } s.innerHTML = l; s.classList.remove('hidden'); subT = 2.2 + l.replace(/<[^>]+>/g, '').length * 0.045; }
+function nextSub() { const s = $('subtitle'); const l = subQ.shift(); if (!l) { s.classList.add('hidden'); subT = 0; return; } s.innerHTML = l; s.classList.remove('hidden'); subT = 3 + l.replace(/<[^>]+>/g, '').length * 0.06; }
 export function tickHud(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
   if (subT > 0) { subT -= dt; if (subT <= 0) nextSub(); }
+}
+export function corner(html) { const c = $('corner'); if (!html) { c.classList.add('hidden'); return; } if (c.dataset.h !== html) { c.innerHTML = html; c.dataset.h = html; } c.classList.remove('hidden'); }
+export function tutorialCard(step, n, text, skip, done) {
+  const c = $('tutorial');
+  if (!text) { c.classList.add('hidden'); return; }
+  const h = `<div class="tt">Tutorial · ${step} of ${n}</div><div class="tx">${text}</div><div class="bar"><i style="width:${(done ? step : step - 1) / n * 100}%"></i></div><div class="sk">${skip}</div>`;
+  if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
+  c.classList.toggle('done', !!done); c.classList.remove('hidden');
 }
 export function clearSubs() { subQ = []; subT = 0; $('subtitle').classList.add('hidden'); }
 export function prompt(html) { const p = $('prompt'); if (!html) { p.classList.add('hidden'); return; } p.innerHTML = html; p.classList.remove('hidden'); }
 
 export function fade(to, secs = 0.5) { const f = $('fade'); f.style.transition = `opacity ${secs}s`; f.style.opacity = String(to); return new Promise((r) => setTimeout(r, secs * 1000 + 30)); }
 
-export function showScreen(html, cls = '') { screen.innerHTML = `<div class="panel ${cls}">${html}</div>`; screen.classList.add('on'); }
-export function hideScreen() { screen.classList.remove('on'); screen.innerHTML = ''; }
+export function showScreen(html, cls = '') { screen.innerHTML = `<div class="panel ${cls}">${html}</div>`; screen.classList.add('on'); document.body.classList.add('screen-on'); }
+export function hideScreen() { screen.classList.remove('on'); screen.innerHTML = ''; document.body.classList.remove('screen-on'); }
 
 // ---------- generic menu helper ----------
 // A Menu is driven by the game loop: menu.update(input) returns a chosen key or null.

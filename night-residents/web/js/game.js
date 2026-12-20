@@ -15,7 +15,7 @@ const SAVE_KEY = 'night-residents-save-v1', SET_KEY = 'night-residents-settings-
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
-export const DEFAULT_SETTINGS = { controls: 'modern', brightness: 1.0, quality: null, music: 0.7, sfx: 1.0, subtitles: true, vibration: true };
+export const DEFAULT_SETTINGS = { tutorial: true, controls: 'modern', brightness: 1.0, quality: null, music: 0.7, sfx: 1.0, subtitles: true, vibration: true };
 
 export class Game {
   constructor(canvas, input, isTV) {
@@ -423,7 +423,8 @@ export class Game {
     UI.fade(0, 2);
     for (const l of lines) { UI.showScreen(`<div class="cine">${l}</div>`, 'clear letterbox'); await this.wait(3.6, true); }
     this.cineCam = null; UI.hideScreen(); this.cutscene = false;
-    UI.toast(`${this.input.glyph('a')} Act &nbsp; ${this.input.glyph('l2')} Aim &nbsp; ${this.input.glyph('r2')} Fire &nbsp; ${this.input.glyph('b')} Run &nbsp; ${this.input.glyph('y')} Items`, 7);
+    if (this.settings.tutorial !== false) this.startTutorial();
+    else UI.toast(`${this.input.glyph('start')} opens the menu at any time – with How to play, the map and your items.`, 6);
   }
 
   async managerIntro() {
@@ -516,6 +517,50 @@ export class Game {
 
   wait(secs, skippable = false) {
     return new Promise((res) => { const end = this.t + secs; this.waiters = this.waiters || []; this.waiters.push({ end, res, skippable }); });
+  }
+
+  // ------------------------------------------------------------------ tutorial
+  // Step by step on the driveway: each card waits until the player has done it. The infected stay calm meanwhile.
+  startTutorial() {
+    const g = (b) => this.input.glyph(b), rem = () => this.input.isRemote;
+    this.tutorial = {
+      i: 0, t: 0, doneT: 0, did: {}, start: this.player.pos.clone(), shots: this.state.shots,
+      steps: [
+        { text: () => rem() ? `Use the ${g('up')}${g('down')}${g('left')}${g('right')} buttons to walk. A controller is much better for this game.` : `Push the <b>left stick</b> to walk. The camera angle changes as you move from one part of a room to the next.`, ok: (T) => T.walked > 2.5 },
+        { text: () => rem() ? 'Walk a little further – the remote cannot run.' : `Hold ${g('b')} while walking to <b>run</b>.`, ok: (T) => rem() ? T.walked > 5 : T.ran > 0.8 },
+        { text: () => rem() ? `Press ${g('a')} with nothing in front of you to <b>raise your weapon</b>.` : `Hold ${g('l2')} to <b>aim</b>. You turn to the nearest threat by yourself.`, ok: (T) => T.aimed > 0.5 },
+        { text: () => rem() ? `While aiming, press ${g('a')} again to <b>fire</b>.` : `Keep aiming and press ${g('r2')} to <b>fire</b>. Tilt the right stick up for a head shot, down for the legs.`, ok: () => this.state.shots > this.tutorial.shots },
+        { text: () => `Press ${g('x')} to <b>reload</b>. Ammunition is scarce: not every infected is worth a bullet.`, ok: (T) => T.did.reload || this.player.slot?.loaded === ITEMS[this.player.slot?.item]?.mag && T.t > 4 },
+        { text: () => `Press ${g('r1')} for a <b>quick turn</b> – the best way to get away.`, ok: (T) => T.did.turn || rem() && T.t > 3 },
+        { text: () => `Press ${g('y')} for your <b>items</b>, files and the map. Close it again with ${g('b')}.`, ok: (T) => T.did.items, skipRemote: true },
+        { text: () => `Walk up to things and press ${g('a')} to <b>open doors, examine and pick up</b>. Save at the <b>radios</b> in safe rooms.`, ok: (T) => T.t > 6 },
+        { text: () => `${g('start')} opens the <b>menu</b> at any time: How to play, the map, settings, and Quit to title. Now – get inside the hotel.`, ok: (T) => T.t > 7 },
+      ],
+    };
+    this.tutorialCalm = true;
+  }
+  updateTutorial(dt, inp) {
+    const T = this.tutorial; if (!T) return;
+    const p = this.player, step = T.steps[T.i];
+    if (step.skipRemote && inp.isRemote) { T.i++; T.t = 0; return; }
+    T.t += dt;
+    T.walked = (T.walked || 0) + (p.mode === 'move' && Math.hypot(inp.lx, inp.ly) > 0.3 ? dt * 1.5 : 0);
+    T.ran = (T.ran || 0) + (inp.held.b && Math.hypot(inp.lx, inp.ly) > 0.3 ? dt : 0);
+    T.aimed = (T.aimed || 0) + (p.mode === 'aim' ? dt : 0);
+    if (inp.pressed.x || p.reloadT > 0) T.did.reload = true;
+    if (inp.pressed.r1) T.did.turn = true;
+    if (T.doneT > 0) {
+      T.doneT -= dt;
+      if (T.doneT <= 0) { T.i++; T.t = 0; T.walked = T.ran = T.aimed = 0; if (T.i >= T.steps.length) return this.endTutorial(true); }
+    } else if (step.ok(T)) { T.doneT = 1.1; A.sfx('select', { vol: 0.6 }); }
+    if (inp.held.l1 && inp.held.r1 || inp.pressed.select && false) this.endTutorial(false);
+    if (!this.tutorial) return;
+    const s = T.steps[T.i];
+    UI.tutorialCard(T.i + 1, T.steps.length, s.text(), inp.isRemote ? 'The tutorial can be turned off in Settings.' : `Hold ${inp.glyph('l1')} + ${inp.glyph('r1')} to skip the tutorial`, T.doneT > 0);
+  }
+  endTutorial(done) {
+    this.tutorial = null; this.tutorialCalm = false; UI.tutorialCard();
+    if (done) this.message('Tutorial complete. Good luck.', 3);
   }
 
   // ------------------------------------------------------------------ interaction
@@ -851,12 +896,14 @@ export class Game {
       this.nearInteract = this.player.mode === 'move' ? this.findInteract() : null;
       UI.prompt(this.nearInteract ? `${inp.glyph('a')} ${this.nearInteract.type === 'door' ? 'Open' : this.nearInteract.type === 'item' ? '' : 'Examine'} ${this.nearInteract.label}` : null);
       if (inp.pressed.a && this.nearInteract && this.player.mode === 'move') { this.interact(this.nearInteract); }
-      else if ((inp.pressed.y || (inp.isRemote && inp.pressed.back)) && this.player.mode === 'move') { this.openInventory('items'); }
+      else if (inp.pressed.y && this.player.mode === 'move') { this.openInventory('items'); if (this.tutorial) this.tutorial.did.items = true; }
       else if (inp.pressed.select) { this.openInventory('map'); }
-      else if (inp.pressed.start) { this.onPause && this.onPause(); }
+      else if (inp.pressed.start || inp.pressed.back || inp.pressed.menu) { this.onPause && this.onPause(); }
       if (this.mode === 'play') this.player.update(dt, inp);
+      UI.corner(`${inp.glyph('start')} Menu<span class="sep"></span>${inp.isRemote ? '' : `${inp.glyph('y')} Items<span class="sep"></span>`}${inp.glyph('select')} Map`);
+      this.updateTutorial(dt, inp);
     } else {
-      UI.prompt(null);
+      UI.prompt(null); UI.corner(null); if (this.mode !== 'inventory') UI.tutorialCard();
       if (this.cutscene || this.mode === 'ending') { this.player.model.pose({ mode: 'idle', t: this.t }); this.player.model.apply(dt); this.player.updateTorch(dt); }
     }
     // enemies

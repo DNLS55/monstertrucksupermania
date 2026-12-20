@@ -169,6 +169,29 @@ const SFX = {
     [55, 58.3, 82.4, 116.5, 233, 246.9].forEach((f) => { const a = ctx.createGain(); env(a, t, 0.01, 0.16, 2.6); a.connect(g); const os = tone(a, t, 2.8, 'sawtooth', f); const lp = ctx.createBiquadFilter(); });
     const n = ctx.createGain(); env(n, t, 0.005, 0.6, 0.5); n.connect(g); noise(n, t, 0.6, 'lowpass', 2500, 0.5);
   },
+  riser(o) {
+    const t = now(), d = o.dur || 8, g = out({ ...o, wet: 1 });
+    const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(o.vol || 0.5, t + d); a.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.4); a.connect(g);
+    const n = noise(a, t, d + 0.5, 'bandpass', 200, 2, true); n.f.frequency.setValueAtTime(200, t); n.f.frequency.exponentialRampToValueAtTime(5000, t + d);
+    [55, 82.4, 110].forEach((f) => { const os = tone(a, t, d + 0.5, 'sawtooth', f, f * 2); });
+  },
+  whoosh(o) {
+    const t = now(), d = o.dur || 1.6, g = out({ ...o, wet: 0.8 });
+    const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(o.vol || 0.6, t + d * 0.6); a.gain.exponentialRampToValueAtTime(0.0001, t + d); a.connect(g);
+    const n = noise(a, t, d, 'bandpass', 300, 1.2, true); n.f.frequency.setValueAtTime(300, t); n.f.frequency.exponentialRampToValueAtTime(2400, t + d * 0.6); n.f.frequency.exponentialRampToValueAtTime(400, t + d);
+  },
+  boom(o) {
+    const t = now(), g = out({ ...o, wet: 1 });
+    const a = ctx.createGain(); env(a, t, 0.01, 1.3, 3.5); a.connect(g); tone(a, t, 3.5, 'sine', 70, 24);
+    const b = ctx.createGain(); env(b, t, 0.005, 0.8, 2.2); b.connect(g); noise(b, t, 2.3, 'lowpass', 600, 0.7, true);
+  },
+  pad(o) {
+    // a slow, wide chord that blooms and fades: the space shot
+    const t = now(), d = o.dur || 10, g = out({ ...o, wet: 1 });
+    const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(o.vol || 0.18, t + d * 0.4); a.gain.setValueAtTime(o.vol || 0.18, t + d * 0.7); a.gain.exponentialRampToValueAtTime(0.0001, t + d); a.connect(g);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(a);
+    (o.notes || [110, 164.8, 220, 277.2, 329.6]).forEach((f, i) => { const os = tone(lp, t, d, i % 2 ? 'triangle' : 'sawtooth', f); os.detune.value = (Math.random() - 0.5) * 16; });
+  },
   engine(o) { const t = now(), g = out({ ...o, wet: 0.6 }); const a = ctx.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.5, t + 1.5); a.gain.setValueAtTime(0.5, t + 6); a.gain.exponentialRampToValueAtTime(0.0001, t + 9); a.connect(g); const os = tone(a, t, 9, 'sawtooth', 42); const lp = ctx.createBiquadFilter(); noise(a, t, 9, 'lowpass', 250, 2); },
 };
 
@@ -188,17 +211,52 @@ function loopNoise(bus, type, freq, q, vol, pink = true) {
 }
 
 // rain: 'out' (outside, loud), 'in' (muffled through windows), or 'off'
+// Built from layers rather than one hiss: a dark, gusting body of rain, a soft mid wash, and individual
+// drops, splashes and gutter drips scheduled at random across the stereo field.
 export function setRain(mode) {
   if (!ctx) return;
   if (state.rainMode === mode) return;
   state.rainMode = mode;
   if (state.amb.rain) { state.amb.rain.forEach((r) => r.stop()); state.amb.rain = null; }
+  if (state.rainTimer) { clearInterval(state.rainTimer); state.rainTimer = null; }
   if (mode === 'off') return;
   const outside = mode === 'out';
-  state.amb.rain = [
-    loopNoise(ambBus, outside ? 'highpass' : 'lowpass', outside ? 900 : 700, 0.5, outside ? 0.22 : 0.10),
-    loopNoise(ambBus, 'lowpass', outside ? 300 : 160, 0.7, outside ? 0.35 : 0.18),
-  ];
+  const body = loopNoise(ambBus, 'lowpass', outside ? 1100 : 420, 0.4, outside ? 0.42 : 0.26);
+  const wash = loopNoise(ambBus, 'bandpass', outside ? 2300 : 900, 0.35, outside ? 0.07 : 0.035);
+  const rumble = loopNoise(ambBus, 'lowpass', 140, 0.8, outside ? 0.3 : 0.16);
+  // slow gusts: the body of the rain swells and fades
+  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = outside ? 0.16 : 0.08;
+  lfo.connect(lg).connect(body.g.gain); lfo.start();
+  const lfo2 = ctx.createOscillator(), lg2 = ctx.createGain(); lfo2.frequency.value = 0.045; lg2.gain.value = outside ? 380 : 120;
+  lfo2.connect(lg2).connect(body.f.frequency); lfo2.start();
+  state.amb.rain = [body, wash, rumble, { stop() { try { lfo.stop(); lfo2.stop(); } catch {} } }];
+  // drops: each a tiny filtered tick; heavier splashes and the occasional tuned drip from a gutter
+  const dropBus = ctx.createGain(); dropBus.gain.value = outside ? 1 : 0.5; dropBus.connect(ambBus);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = outside ? 7000 : 1800; lp.connect(dropBus);
+  const drop = (t, heavy) => {
+    const g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const peak = heavy ? 0.09 + Math.random() * 0.08 : 0.025 + Math.random() * 0.05;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + (heavy ? 0.09 : 0.03));
+    if (p) { p.pan.value = Math.random() * 2 - 1; g.connect(p).connect(lp); } else g.connect(lp);
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = heavy ? 600 + Math.random() * 900 : 1800 + Math.random() * 3800; f.Q.value = heavy ? 1.2 : 2.5;
+    src.connect(f).connect(g); src.start(t, Math.random()); src.stop(t + 0.12);
+  };
+  const drip = (t) => {
+    const g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    if (p) { p.pan.value = (Math.random() - 0.5) * 1.4; g.connect(p).connect(lp); } else g.connect(lp);
+    const s2 = ctx.createGain(); s2.gain.value = 0.4; g.connect(s2).connect(verb);
+    const o = ctx.createOscillator(); o.type = 'sine'; const f0 = 900 + Math.random() * 1400; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.6, t + 0.06);
+    o.connect(g); o.start(t); o.stop(t + 0.2);
+  };
+  const perTick = outside ? 2.2 : 0.8; // drops per 50 ms
+  state.rainTimer = setInterval(() => {
+    if (ctx.state !== 'running') return;
+    const t0 = now() + 0.06;
+    let n = Math.floor(perTick + Math.random()); while (n-- > 0) drop(t0 + Math.random() * 0.05, Math.random() < 0.12);
+    if (Math.random() < (outside ? 0.025 : 0.04)) drip(t0 + Math.random() * 0.05);
+  }, 50);
 }
 
 // a slow, unsettling drone for each area: 'dread', 'grand', 'service', 'safe', 'suite', 'boss', 'none'

@@ -6,6 +6,7 @@ import { buildRoom, ROOMS } from './rooms.js';
 import { CHARACTERS, DIFFICULTY } from './data.js';
 import * as A from './audio.js';
 import * as UI from './ui.js';
+import { Opening, preloadOpening } from './intro.js';
 
 const canvas = document.getElementById('view');
 const input = new Input();
@@ -17,6 +18,18 @@ window.__game = game; // for testing
 let front = null; // the active front-end screen handler
 let frontAt = 0; // a short guard so one press does not go through two screens
 let backdrop = null;
+let opening = null; // the space-to-hotel opening, while it plays
+
+// ---------------------------------------------------------------- the opening
+async function playOpening() {
+  front = null;
+  game.mode = 'opening';
+  UI.hideScreen(); A.stopMusic();
+  await UI.fade(1, 0.6);
+  hideBackdrop();
+  opening = window.__intro = new Opening(game, input, (b) => input.glyph(b));
+  await opening.start(() => { opening = null; game.resize(); title(); });
+}
 
 // ---------------------------------------------------------------- the title backdrop: the driveway in the storm
 function showBackdrop() {
@@ -57,6 +70,8 @@ function updateBackdrop(dt) {
 function hideBackdrop() { if (!backdrop) return; game.scene.remove(backdrop.R.group); backdrop = null; }
 
 // ---------------------------------------------------------------- title
+function setFront(fn) { front = fn; frontAt = performance.now(); }
+
 function title() {
   game.mode = 'title';
   showBackdrop();
@@ -64,34 +79,50 @@ function title() {
   const items = [
     { key: 'continue', label: 'Continue', dis: !game.hasSave() },
     { key: 'new', label: 'New game' },
+    { key: 'howto', label: 'How to play' },
+    { key: 'opening', label: 'Watch the opening' },
     { key: 'settings', label: 'Settings' },
-    { key: 'controls', label: 'Controls' },
   ];
+  if (isTV && window.TV.exit) items.push({ key: 'exit', label: 'Leave the game' });
   const menu = new UI.Menu(items, { sel: game.hasSave() ? 0 : 1 });
   const note = localStorage.getItem('night-residents-cleared') ? 'You have survived the night once. The hotel remembers.' : 'A survival horror story set in Manila’s grand old hotel. All characters and events are fictional.';
-  frontAt = performance.now();
   const render = () => UI.showScreen(UI.titleHTML(menu, input, note), 'title');
   menu.onRender = render; render();
   UI.fade(0, 1.2);
-  front = (inp) => {
+  setFront((inp) => {
     const k = menu.update(inp);
     if (k === 'new') charSelect();
     else if (k === 'continue') continueGame();
     else if (k === 'settings') settings(title);
-    else if (k === 'controls') controls(title);
-  };
+    else if (k === 'howto') howTo(title);
+    else if (k === 'opening') playOpening();
+    else if (k === 'exit') confirmBox('Leave Night Residents?', ['Leave', 'Stay'], (i) => { if (i === 0) window.TV.exit(); else title(); });
+  });
+}
+
+// a small yes/no box used by the front-end screens
+function confirmBox(text, opts, done) {
+  let sel = 1;
+  const render = () => UI.showScreen(UI.dialogHTML(text, opts, sel), 'title');
+  render();
+  setFront((inp) => {
+    const n = inp.nav;
+    if (n.left || n.right || n.up || n.down) { sel = 1 - sel; A.sfx('menu'); render(); }
+    if (n.ok) { A.sfx('select'); done(sel); }
+    if (n.back) { A.sfx('cancel'); done(1); }
+  });
 }
 
 function charSelect() {
   let sel = 0;
   const render = () => UI.showScreen(UI.charSelectHTML(sel, input), 'title');
   render();
-  front = (inp) => {
+  setFront((inp) => {
     const n = inp.nav;
     if (n.left || n.right) { sel = 1 - sel; A.sfx('menu'); render(); }
     if (n.ok) { A.sfx('select'); difficulty(sel ? 'mira' : 'raf'); }
     if (n.back) { A.sfx('cancel'); title(); }
-  };
+  });
 }
 
 function difficulty(who) {
@@ -101,7 +132,7 @@ function difficulty(who) {
     <div class="desc" style="max-width:70vh;margin:4vh auto 0;text-align:center">${DIFFICULTY[keys[menu.sel]].desc}</div></div>
     <div class="hint">${input.glyph('a')} Begin &nbsp; ${input.glyph('b')} Back</div>`, 'title');
   menu.onRender = render; render();
-  front = async (inp) => {
+  setFront(async (inp) => {
     const k = menu.update(inp);
     if (k === '__back') { A.sfx('cancel'); charSelect(); return; }
     if (!k) return;
@@ -113,7 +144,7 @@ function difficulty(who) {
     game.newGame(who, k);
     game.mode = 'play';
     await game.enterRoom('drive', 'start');
-  };
+  });
 }
 
 async function continueGame() {
@@ -134,6 +165,7 @@ function settings(back) {
   const qual = ['low', 'medium', 'high'];
   const pct = (v) => `${Math.round(v * 100)}%`;
   const items = [
+    { key: 'tutorial', label: 'Tutorial in a new game', val: () => (S.tutorial !== false ? 'On' : 'Off'), adjust: () => { S.tutorial = S.tutorial === false; } },
     { key: 'controls', label: 'Movement', val: () => (S.controls === 'modern' ? 'Modern (camera-relative)' : 'Classic (tank)'), adjust: () => { S.controls = S.controls === 'modern' ? 'classic' : 'modern'; } },
     { key: 'brightness', label: 'Brightness', val: () => pct(S.brightness), adjust: (d) => { S.brightness = Math.max(0.6, Math.min(1.8, Math.round((S.brightness + d * 0.1) * 10) / 10)); } },
     { key: 'quality', label: 'Graphics', val: () => S.quality[0].toUpperCase() + S.quality.slice(1), adjust: (d) => { S.quality = qual[Math.max(0, Math.min(2, qual.indexOf(S.quality) + d))]; } },
@@ -148,31 +180,54 @@ function settings(back) {
     <div class="hint">${input.glyph('left')}${input.glyph('right')} Change &nbsp; ${input.glyph('b')} Back</div>`, 'title');
   menu.onRender = () => { game.applySettings(); input.vibration = S.vibration; if (game.room) game.post.comp.uniforms.uExposure.value = ROOMS[game.roomId]?.exposure * S.brightness || game.post.comp.uniforms.uExposure.value; render(); };
   render();
-  front = (inp) => {
+  setFront((inp) => {
     const k = menu.update(inp);
     if (k === 'done' || k === '__back') { A.sfx('cancel'); game.applySettings(); back(); }
     else if (k && items.find((i) => i.key === k)?.adjust) { items.find((i) => i.key === k).adjust(1); menu.onRender(); }
-  };
+  });
 }
 
-function controls(back) {
+function howTo(back, fromGame) {
   const g = (b) => input.glyph(b);
-  UI.showScreen(`<div class="title-wrap" style="top:8vh"><div class="heading">Controls<small>PS5 DualSense or any controller</small></div>
-    <div class="controls-list">
-      <div><span>Left stick / D-pad</span><b>Move</b></div>
-      <div><span>${g('b')} (hold)</span><b>Run</b></div>
-      <div><span>${g('l2')} (hold)</span><b>Aim – auto-targets the nearest threat</b></div>
-      <div><span>${g('r2')} while aiming</span><b>Fire</b></div>
-      <div><span>Right stick while aiming</span><b>Aim high (head) / low (legs), switch target</b></div>
+  const remote = input.isRemote;
+  const list = remote ? `
+      <div><span>${g('up')}${g('down')}${g('left')}${g('right')}</span><b>Walk</b></div>
+      <div><span>${g('a')}</span><b>Open, examine, pick up – or raise the weapon</b></div>
+      <div><span>${g('a')} while aiming</span><b>Fire</b></div>
+      <div><span>${g('start')}</span><b>Menu: items, map, settings, quit</b></div>
+      <div><span>Tip</span><b>Pair a PS5 controller: Settings → Remotes &amp; Accessories</b></div>` : `
+      <div><span>Left stick</span><b>Walk</b></div>
+      <div><span>${g('b')} hold</span><b>Run</b></div>
+      <div><span>${g('l2')} hold</span><b>Aim at the nearest threat</b></div>
+      <div><span>${g('r2')}</span><b>Fire (while aiming)</b></div>
+      <div><span>Right stick</span><b>Aim high or low, switch target</b></div>
       <div><span>${g('x')}</span><b>Reload</b></div>
       <div><span>${g('a')}</span><b>Open, examine, pick up</b></div>
-      <div><span>${g('y')}</span><b>Items, files and map</b></div>
-      <div><span>${g('l1')}</span><b>Switch weapon</b></div>
-      <div><span>${g('r1')}</span><b>Quick turn</b></div>
-      <div><span>Create / Options</span><b>Map / Pause</b></div>
-      <div><span>TV remote</span><b>D-pad moves · OK acts or aims · Back opens items</b></div>
-    </div></div><div class="hint">${g('b')} Back</div>`, 'title');
-  front = (inp) => { if (inp.nav.back || inp.nav.ok) { A.sfx('cancel'); back(); } };
+      <div><span>${g('y')}</span><b>Items and files</b></div>
+      <div><span>${g('l1')} / ${g('r1')}</span><b>Switch weapon / quick turn</b></div>
+      <div><span>${g('select')} / ${g('start')}</span><b>Map / menu</b></div>
+      <div><span>${g('b')} in menus</span><b>Back</b></div>`;
+  const items = [{ key: 'tutorial', label: fromGame ? 'Start the tutorial now' : 'Tutorial in a new game: ' + (game.settings.tutorial !== false ? 'On' : 'Off') }, { key: 'back', label: 'Back' }];
+  const menu = new UI.Menu(items, { sel: 1 });
+  const render = () => UI.showScreen(`<div class="title-wrap" style="top:8vh"><div class="heading">How to play</div></div>
+    <div class="howto">
+      <div><h3>Controls</h3><div class="controls-list">${list}</div></div>
+      <div><h3>Surviving the night</h3>
+        <p>Ammunition is scarce. Shoot the legs to bring an infected down, then walk past – or finish it with the knife.</p>
+        <p><b>Save</b> at the police radios in safe rooms. Store spare items on the luggage trolleys there.</p>
+        <p>Locked doors show what they need. Keys are used up by themselves, and the <b>map</b> marks rooms that still hold items in red.</p>
+        <p>The <b>Night Manager</b> cannot be killed. Stagger him with enough shots, or simply leave the room – he does not enter safe rooms.</p>
+        ${menu.html()}</div>
+    </div><div class="hint">${g('a')} Select &nbsp; ${g('b')} Back</div>`, 'title');
+  menu.onRender = render; render();
+  setFront((inp) => {
+    const k = menu.update(inp);
+    if (k === 'back' || k === '__back') { A.sfx('cancel'); back(); }
+    else if (k === 'tutorial') {
+      if (fromGame) { resume(); game.startTutorial(); }
+      else { game.settings.tutorial = game.settings.tutorial === false; game.applySettings(); items[0].label = 'Tutorial in a new game: ' + (game.settings.tutorial ? 'On' : 'Off'); render(); }
+    }
+  });
 }
 
 // ---------------------------------------------------------------- pause
@@ -181,21 +236,24 @@ function pause() {
   game.mode = 'paused'; A.sfx('select');
   const menu = new UI.Menu([
     { key: 'resume', label: 'Resume' },
+    { key: 'items', label: 'Items and files' },
+    { key: 'map', label: 'Map' },
+    { key: 'howto', label: 'How to play' },
     { key: 'settings', label: 'Settings' },
-    { key: 'controls', label: 'Controls' },
     { key: 'quit', label: 'Quit to title' },
   ]);
-  const render = () => UI.showScreen(`<div class="title-wrap" style="top:18vh"><div class="heading">Paused<small>${ROOMS[game.roomId].name} · ${UI.fmtTime(game.state.time)}</small></div>${menu.html()}</div>
-    <div class="hint">Saving is only possible at the radios in safe rooms.</div>`);
+  const render = () => UI.showScreen(`<div class="title-wrap" style="top:14vh"><div class="heading">Menu<small>${ROOMS[game.roomId].name} · ${UI.fmtTime(game.state.time)}</small></div>${menu.html()}</div>
+    <div class="hint">${input.glyph('a')} Select &nbsp; ${input.glyph('b')} Back to the game &nbsp;&nbsp; Saving is done at the radios in safe rooms.</div>`);
   menu.onRender = render; render();
-  front = (inp) => {
+  setFront((inp) => {
     if (inp.pressed.start) { resume(); return; }
     const k = menu.update(inp);
     if (k === 'resume' || k === '__back') resume();
+    else if (k === 'items' || k === 'map') { front = null; UI.hideScreen(); game.mode = 'play'; game.openInventory(k === 'map' ? 'map' : 'items'); }
     else if (k === 'settings') settings(pause2);
-    else if (k === 'controls') controls(pause2);
-    else if (k === 'quit') quitToTitle();
-  };
+    else if (k === 'howto') howTo(pause2, true);
+    else if (k === 'quit') confirmBox(`Quit to the title screen?<br><small style="color:#9a9385">Anything since your last save at a radio will be lost.</small>`, ['Quit', 'Keep playing'], (i) => { if (i === 0) quitToTitle(); else pause2(); });
+  });
   function pause2() { game.mode = 'play'; pause(); }
 }
 function resume() { front = null; UI.hideScreen(); game.mode = 'play'; A.sfx('cancel'); }
@@ -204,7 +262,8 @@ async function quitToTitle() {
   await UI.fade(1, 0.8);
   UI.hideScreen(); UI.clearSubs(); UI.prompt(null);
   A.stopAll();
-  game.modal = null; game.cutscene = false; game.cineCam = null; game.waiters = [];
+  game.modal = null; game.cutscene = false; game.cineCam = null; game.waiters = []; game.endTutorial && game.tutorial && game.endTutorial(false);
+  UI.corner(null); UI.tutorialCard();
   title();
 }
 game.onPause = pause;
@@ -219,9 +278,10 @@ function frame(now) {
   input.poll(dt);
   if (!started) {
     // audio may only start after a key press or button; the TV WebView allows it at once
-    if (Object.keys(input.pressed).length || isTV) { started = true; A.initAudio(); A.setVolumes(game.settings.sfx, game.settings.music); title(); }
+    if (Object.values(input.pressed).some(Boolean) || isTV) { started = true; A.initAudio(); A.setVolumes(game.settings.sfx, game.settings.music); playOpening(); }
   } else if (front && performance.now() - frontAt > 250) front(input);
   else if (game.mode === 'results') { if (input.nav.ok) { UI.hideScreen(); A.stopAll(); title(); } }
+  if (opening) { opening.update(dt, input); if (opening) opening.render(); return; }
   if (backdrop) { game.t += dt; updateBackdrop(dt); }
   else game.update(dt);
   game.render();
@@ -230,6 +290,7 @@ function frame(now) {
 
 // boot: build the title scene, compile shaders, then wait for the first press
 (async () => {
+  preloadOpening(game.renderer);
   showBackdrop();
   game.renderer.compile(game.scene, game.camera);
   updateBackdrop(0.016); game.render();

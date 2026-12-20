@@ -233,10 +233,10 @@ export class Infected {
     const toP = Math.atan2(dx, dz);
     this.moanT -= dt;
     if (this.moanT < 0 && this.state !== 'down') { this.moanT = 4 + Math.random() * 7; sfx('moan', { ...g.pan(this.pos), pitch: this.runner ? 1.3 : 0.9 + Math.random() * 0.3 }); }
-    const alert = () => { if (this.state === 'idle' || this.state === 'wander' || this.state === 'eat') { this.state = 'chase'; this.stateT = 0; } };
+    const alert = () => { if (g.tutorialCalm) return; if (this.state === 'idle' || this.state === 'wander' || this.state === 'eat') { this.state = 'chase'; this.stateT = 0; } };
     let mode = 'shamble', speed = 0;
     switch (this.state) {
-      case 'eat': mode = 'eat'; if (dist < 4.5 || (dist < 10 && this.stateT > 1 && g.noise > 0)) { this.state = 'rise'; this.stateT = 0; this.riseFrom = 'eat'; sfx('growl', g.pan(this.pos)); } break;
+      case 'eat': mode = 'eat'; if (!g.tutorialCalm && (dist < 4.5 || (dist < 10 && this.stateT > 1 && g.noise > 0))) { this.state = 'rise'; this.stateT = 0; this.riseFrom = 'eat'; sfx('growl', g.pan(this.pos)); } break;
       case 'down': mode = 'down'; if ((dist < 2.6 && !this.def.wake) || (this.def.wake && g.state.flags[this.def.wake] && dist < 9) || (dist < 6 && g.noise > 0.5 && !this.def.wake)) { this.state = 'rise'; this.stateT = 0; this.riseFrom = 'down'; sfx('growl', g.pan(this.pos)); } break;
       case 'rise': {
         if (this.riseFrom === 'down') { m.pose({ mode: 'rise', riseT: Math.min(1, this.stateT / 1.6), t: this.t }); m.apply(dt, 8); if (this.stateT > 1.6) { this.state = 'chase'; this.solid = true; } return; }

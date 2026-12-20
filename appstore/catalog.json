@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T06:21:44Z",
+  "updated": "2026-12-20T11:11:49Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -37,12 +37,12 @@
       "summary": "Survival horror in Manila’s grand old hotel on a typhoon night. Fixed cameras, scarce ammunition, locked doors, and a Night Manager who will not stop. Best with a PS5 or other controller.",
       "banner": "art/th.family.nightresidents.png",
       "apk": "apks/th.family.nightresidents.apk",
-      "versionCode": 25,
-      "versionName": "1.0.25",
-      "sha256": "7f387da326b05e71a9dc3a52fe6456e2782d4fa4cf00466f34e03cae053650cb",
-      "size": 2578348,
-      "changes": "First version.",
-      "source": "454ba1a99b0e818c4e2316baf89626c8273614a4a49c2db978544ba5b058c72a",
+      "versionCode": 26,
+      "versionName": "1.0.26",
+      "sha256": "4e94c8f948ca4eaa651c53f3503244f9b062c25610ce24ee48eb1f530334b6e7",
+      "size": 4950724,
+      "changes": "New opening: a fall from space onto the Philippines, Manila and the hotel. A tutorial, a clearer menu (OPTIONS), subtitles that fit on screen, and more natural rain.",
+      "source": "93378b03611b95884dd994c8b85f27940dc0ad535802c50ad0f66a8e81e47ef4",
       "published": "2026-12-20"
     }
   ],

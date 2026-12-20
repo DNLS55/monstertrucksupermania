@@ -114,7 +114,8 @@ export class Input {
     const remote = this.kind === 'remote';
     const P = {
       a: ['✕', 'g-cross', 'E', 'OK'], b: ['○', 'g-circle', 'Shift', 'Back'], x: ['□', 'g-square', 'R', ''], y: ['△', 'g-triangle', 'Tab', 'Back'],
-      l1: ['L1', '', 'F', ''], r1: ['R1', '', 'C', ''], l2: ['L2', '', 'Q', ''], r2: ['R2', '', 'Space', 'OK'], start: ['≡', '', 'Esc', 'Back'], select: ['⧉', '', 'M', ''],
+      l1: ['L1', '', 'F', ''], r1: ['R1', '', 'C', ''], l2: ['L2', '', 'Q', ''], r2: ['R2', '', 'Space', 'OK'], start: ['OPTIONS', '', 'Esc', 'Back'], select: ['CREATE', '', 'M', ''],
+      up: ['▲', '', 'W', '▲'], down: ['▼', '', 'S', '▼'], left: ['◀', '', 'A', '◀'], right: ['▶', '', 'D', '▶'],
     }[name] || [name, '', name, name];
     if (pad) return `<span class="btn-glyph ${P[1]} ${P[0].length > 1 ? 'rect' : ''}">${P[0]}</span>`;
     const label = remote ? (P[3] || P[2]) : P[2];
