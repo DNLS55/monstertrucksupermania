@@ -35,7 +35,8 @@
   function save(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ }
   }
-  const settings = Object.assign({ level: 0, up: 'turn', shadow: true, sound: 'all', name: 'AAA' }, load('jd.settings', {}));
+  const settings = Object.assign({ level: 0, up: 'turn', shadow: true, sound: 'all', name: 'AAA', driver: 'lucas', duo: ['lucas', 'vanessa'] },
+    load('jd.settings', {}));
   A.setMode(settings.sound);
   const saveSettings = () => save('jd.settings', settings);
   const DEFAULT_SCORES = [['RUS', 12000], ['BOB', 10000], ['ZAP', 8000], ['DOT', 6500], ['JAX', 5000],
@@ -43,6 +44,38 @@
     .map(([n, s]) => ({ name: n, score: s, lines: Math.floor(s / 250), level: Math.floor(s / 2500) }));
   let scores = load('jd.scores', null);
   if (!Array.isArray(scores) || !scores.length) scores = DEFAULT_SCORES.slice();
+
+  // ---------------- drivers ----------------
+  // Each family member keeps their own start level, best score and trophies on this device.
+  const DRIVERS = [
+    { id: 'lucas', name: 'LUCAS', crate: 6, col: '#7cc8ff' },
+    { id: 'vanessa', name: 'VANESSA', crate: 4, col: '#ff9ae0' },
+    { id: 'daniel', name: 'DANIEL', crate: 1, col: '#ff7a5c' },
+    { id: 'guest1', name: 'GUEST 1', crate: 5, col: '#9be05a', guest: true },
+    { id: 'guest2', name: 'GUEST 2', crate: 2, col: '#ffd23f', guest: true },
+  ];
+  const driverIndex = (id) => Math.max(0, DRIVERS.findIndex((d) => d.id === id));
+  const driver = (id) => DRIVERS[driverIndex(id)];
+  let stats = load('jd.drivers', {});
+  if (!stats || typeof stats !== 'object') stats = {};
+  function dstat(id) {
+    if (!stats[id]) stats[id] = { level: settings.level || 0, best: 0, games: 0, trophies: 0 };
+    return stats[id];
+  }
+  const saveStats = () => save('jd.drivers', stats);
+  let h2h = load('jd.h2h', {});
+  if (!h2h || typeof h2h !== 'object') h2h = {};
+  const h2hKey = (a, b) => [a, b].sort().join('|');
+  const h2hWins = (a, b) => (h2h[h2hKey(a, b)] || {})[a] || 0;
+
+  function addScore(name, who, o) {
+    const e = { name, who, score: o.score, lines: o.lines, level: o.level, t: Date.now() };
+    scores.push(e);
+    scores.sort((a, b) => b.score - a.score);
+    scores = scores.slice(0, 10);
+    save('jd.scores', scores);
+    return e;
+  }
 
   // ---------------- helpers ----------------
   const text = (s, x, y, col, sc, align) => F.draw(ctx, s, x, y, col, sc, align);
@@ -118,9 +151,8 @@
     rects: [],
     items() {
       return [
-        { label: '1 PLAYER', act: () => startGame('1p') },
+        { label: '1 PLAYER', act: () => go(Pick) },
         { label: '2 PLAYERS', act: () => go(Join) },
-        { label: 'START LEVEL', value: () => String(settings.level), change: (d) => { settings.level = (settings.level + d + 16) % 16; } },
         { label: 'UP BUTTON', value: () => (settings.up === 'turn' ? 'TURN' : 'SLAM'), change: () => { settings.up = settings.up === 'turn' ? 'slam' : 'turn'; } },
         { label: 'DROP SHADOW', value: () => (settings.shadow ? 'ON' : 'OFF'), change: () => { settings.shadow = !settings.shadow; } },
         {
@@ -182,7 +214,7 @@
       G.blockWord(ctx, 'DROP', W / 2, 58, 7, [7, 2, 3, 6], drop(40));
       if (screenT > 70) text('A MONSTER TRUCK CRATE-CRUSHING GAME', W / 2, 120, '#ffd23f', 1, 'center');
 
-      G.panel(ctx, 160, 136, 320, 152);
+      G.panel(ctx, 160, 136, 320, 136);
       const items = this.items();
       this.rects = [];
       items.forEach((m, i) => {
@@ -197,7 +229,7 @@
         if (m.value) text(on ? '< ' + m.value() + ' >' : m.value(), 466, y, on ? '#ffffff' : '#8f8aa8', 2, 'right');
       });
       const hint = I.native ? '^ _ CHOOSE   [ ] CHANGE   OK SELECT   BACK EXIT' : '^ _ CHOOSE   [ ] CHANGE   ENTER SELECT';
-      text(hint, W / 2, 296, '#8f8aa8', 1, 'center');
+      text(hint, W / 2, 284, '#8f8aa8', 1, 'center');
       if (app.exitArmed > 0) {
         G.panel(ctx, 200, 150, 240, 40, true);
         text('PRESS BACK AGAIN TO EXIT', W / 2, 166, '#ffffff', 1, 'center');
@@ -209,10 +241,103 @@
     },
   };
 
+  // ---- 1-player driver select ----
+  const CARD_W = 112, CARD_GAP = 8, CARD_X = Math.round((W - 5 * CARD_W - 4 * CARD_GAP) / 2), CARD_Y = 100, CARD_H = 124;
+
+  function drawDriverName(d, cx, y, t) {
+    const drop = (i) => {
+      const k = t - i * 4;
+      if (k < 0) return -300;
+      if (k < 14) { const p = k / 14; return -70 * (1 - p) * (1 - p); }
+      const b = k - 14;
+      return b < 8 ? -Math.sin((b / 8) * Math.PI) * 4 : 0;
+    };
+    G.blockWord(ctx, d.name, cx, y, 7, [d.crate], drop);
+  }
+
+  const Pick = {
+    sel: 0, changedT: 0,
+    enter() { this.sel = driverIndex(settings.driver); this.changedT = 0; A.playSong('title'); },
+    get d() { return DRIVERS[this.sel]; },
+    choose(i) { if (i !== this.sel) { this.sel = i; this.changedT = screenT; A.sfx('menu'); } },
+    level(dlt) { const st = dstat(this.d.id); st.level = (st.level + dlt + 16) % 16; saveStats(); A.sfx('menu'); },
+    start() {
+      const d = this.d;
+      settings.driver = d.id; saveSettings();
+      A.sfx('select');
+      startGame('1p', [{ src: null, driver: d.id, level: dstat(d.id).level, ready: true }]);
+    },
+    input(src, a, down) {
+      if (!down) return;
+      const n = DRIVERS.length;
+      if (a === 'left') this.choose((this.sel + n - 1) % n);
+      else if (a === 'right') this.choose((this.sel + 1) % n);
+      else if (a === 'up') this.level(1);
+      else if (a === 'down') this.level(-1);
+      else if (a === 'ok' || a === 'start') this.start();
+      else if (a === 'back' || a === 'b') { A.sfx('back'); go(Title); }
+    },
+    tap(x, y) {
+      if (y >= CARD_Y && y < CARD_Y + CARD_H) {
+        const i = Math.floor((x - CARD_X) / (CARD_W + CARD_GAP));
+        if (i >= 0 && i < DRIVERS.length) { if (i === this.sel) this.start(); else this.choose(i); }
+        return;
+      }
+      if (y >= 234 && y < 280 && x >= 220 && x < 420) { this.level(x < W / 2 ? -1 : 1); return; }
+      if (y >= 290 && x >= 250 && x < 390) this.start();
+    },
+    render() {
+      ctx.drawImage(G.S.bg, 0, 0);
+      text('WHO IS DRIVING?', W / 2, 12, '#ffd23f', 2, 'center');
+      const d = this.d;
+      drawDriverName(d, W / 2, 36, screenT - this.changedT);
+      DRIVERS.forEach((dr, i) => {
+        const x = CARD_X + i * (CARD_W + CARD_GAP), y = CARD_Y, on = i === this.sel;
+        const st = dstat(dr.id);
+        G.panel(ctx, x, y, CARD_W, CARD_H);
+        if (on) {
+          ctx.fillStyle = 'rgba(255,210,63,0.10)'; ctx.fillRect(x + 1, y + 1, CARD_W - 2, CARD_H - 2);
+          ctx.fillStyle = blink(screenT, 12) ? dr.col : '#ffffff';
+          ctx.fillRect(x, y, CARD_W, 2); ctx.fillRect(x, y + CARD_H - 2, CARD_W, 2);
+          ctx.fillRect(x, y, 2, CARD_H); ctx.fillRect(x + CARD_W - 2, y, 2, CARD_H);
+        }
+        text(dr.name, x + CARD_W / 2, y + 10, on ? dr.col : '#c8c4dc', 2, 'center');
+        for (let k = 0; k < 3; k++) ctx.drawImage(G.S.blocks[dr.crate], x + CARD_W / 2 - 21 + k * CELL, y + 30);
+        G.drawTruck(ctx, x + CARD_W / 2 + 20, y + 78, 1, on ? screenT : 0);
+        text('BEST', x + 8, y + 86, '#8f8aa8', 1);
+        text(String(st.best), x + CARD_W - 8, y + 86, '#ffffff', 1, 'right');
+        text('TROPHIES', x + 8, y + 98, '#8f8aa8', 1);
+        text(String(st.trophies), x + CARD_W - 8, y + 98, '#ffd23f', 1, 'right');
+        text('LEVEL', x + 8, y + 110, '#8f8aa8', 1);
+        text(String(st.level), x + CARD_W - 8, y + 110, '#7cbd3a', 1, 'right');
+      });
+      G.panel(ctx, 220, 234, 200, 46);
+      text(d.name + "'S START LEVEL", W / 2, 240, '#8f8aa8', 1, 'center');
+      text('_  ' + dstat(d.id).level + '  ^', W / 2, 254, '#ffd23f', 2, 'center');
+      G.panel(ctx, 270, 288, 100, 24, true);
+      text('GO!', W / 2, 293, blink(screenT, 16) ? '#7cbd3a' : '#ffffff', 2, 'center');
+      const hint = app.touchUI ? 'TAP A DRIVER, THEN TAP AGAIN OR GO!'
+        : '[ ] DRIVER   ^ _ LEVEL   OK GO!   ' + (I.native ? 'BACK' : 'ESC') + ' MENU';
+      text(hint, W / 2, 326, '#8f8aa8', 1, 'center');
+    },
+  };
+
   // ---- 2-player join ----
   const Join = {
     slots: [null, null],
     enter() { this.slots = [null, null]; A.playSong('title'); },
+    taken(idx) { const o = this.slots[1 - idx]; return o ? o.driver : null; },
+    /** The next driver from `from` in direction `dir` that the other player has not taken. */
+    nextFree(idx, from, dir) {
+      const n = DRIVERS.length, t = this.taken(idx);
+      let i = driverIndex(from);
+      for (let k = 0; k < n; k++) {
+        if (DRIVERS[i].id !== t) return DRIVERS[i].id;
+        i = (i + dir + n) % n;
+      }
+      return DRIVERS[0].id;
+    },
+    setDriver(s, id) { s.driver = id; s.level = dstat(id).level; },
     input(src, a, down) {
       if (!down) return;
       const idx = this.slots.findIndex((s) => s && s.src === src);
@@ -221,7 +346,12 @@
       if (idx < 0) {
         if (a === 'ok' || a === 'start') {
           const free = this.slots.indexOf(null);
-          if (free >= 0) { this.slots[free] = { src, level: settings.level, ready: false }; A.sfx('select'); }
+          if (free >= 0) {
+            const s = { src, driver: null, level: 0, ready: false };
+            this.slots[free] = s;
+            this.setDriver(s, this.nextFree(free, settings.duo[free] || DRIVERS[free].id, 1));
+            A.sfx('select');
+          }
         }
         return;
       }
@@ -232,38 +362,62 @@
         return;
       }
       if (s.ready) return;
-      if (a === 'left' || a === 'down') { s.level = (s.level + 15) % 16; A.sfx('menu'); }
-      else if (a === 'right' || a === 'up') { s.level = (s.level + 1) % 16; A.sfx('menu'); }
+      const n = DRIVERS.length;
+      if (a === 'left' || a === 'right') {
+        const dir = a === 'left' ? -1 : 1;
+        const id = this.nextFree(idx, DRIVERS[(driverIndex(s.driver) + dir + n) % n].id, dir);
+        if (id !== s.driver) { this.setDriver(s, id); A.sfx('menu'); }
+      } else if (a === 'down') { s.level = (s.level + 15) % 16; A.sfx('menu'); }
+      else if (a === 'up') { s.level = (s.level + 1) % 16; A.sfx('menu'); }
       else if (a === 'ok' || a === 'start') {
         s.ready = true; A.sfx('select');
+        dstat(s.driver).level = s.level; saveStats();
+        settings.duo[idx] = s.driver; saveSettings();
         if (this.slots.every((x) => x && x.ready)) startGame('2p', this.slots);
       }
     },
     render() {
       ctx.drawImage(G.S.bg, 0, 0);
-      text('2 PLAYERS', W / 2, 24, '#ffd23f', 3, 'center');
-      text('FIRST TO WIN 2 ROUNDS TAKES THE TROPHY', W / 2, 54, '#c8c4dc', 1, 'center');
+      text('2 PLAYERS', W / 2, 18, '#ffd23f', 3, 'center');
+      text('FIRST TO WIN 2 ROUNDS TAKES THE TROPHY', W / 2, 46, '#c8c4dc', 1, 'center');
       for (let i = 0; i < 2; i++) {
-        const x = i === 0 ? 70 : 340, y = 80;
-        G.panel(ctx, x, y, 230, 170);
-        text('PLAYER ' + (i + 1), x + 115, y + 12, i === 0 ? '#ff7a5c' : '#7cc8ff', 2, 'center');
+        const x = i === 0 ? 70 : 340, y = 62;
+        G.panel(ctx, x, y, 230, 186);
+        text('PLAYER ' + (i + 1), x + 115, y + 8, i === 0 ? '#ff7a5c' : '#7cc8ff', 1, 'center');
         const s = this.slots[i];
         if (!s) {
           if (blink(screenT, 20)) text('PRESS OK TO JOIN', x + 115, y + 60, '#ffffff', 1, 'center');
           text(i === 0 ? 'REMOTE, GAMEPAD OR' : 'USE A DIFFERENT', x + 115, y + 90, '#8f8aa8', 1, 'center');
           text(i === 0 ? 'KEYBOARD (ENTER OR F)' : 'CONTROLLER FROM PLAYER 1', x + 115, y + 102, '#8f8aa8', 1, 'center');
         } else {
-          text(I.label(s.src), x + 115, y + 40, '#ffffff', 1, 'center');
-          text('START LEVEL', x + 115, y + 66, '#8f8aa8', 1, 'center');
-          text(s.ready ? String(s.level) : '< ' + s.level + ' >', x + 115, y + 80, '#ffd23f', 3, 'center');
-          if (s.ready) text('READY!', x + 115, y + 124, '#7cbd3a', 2, 'center');
-          else if (blink(screenT, 20)) text('PRESS OK WHEN READY', x + 115, y + 128, '#ffffff', 1, 'center');
+          const d = driver(s.driver), st = dstat(s.driver);
+          text(d.name, x + 115, y + 24, d.col, 3, 'center');
+          if (!s.ready) { text('[', x + 14, y + 28, '#ffffff', 2); text(']', x + 204, y + 28, '#ffffff', 2); }
+          text('TROPHIES ' + st.trophies + '   BEST ' + st.best, x + 115, y + 52, '#8f8aa8', 1, 'center');
+          text('START LEVEL', x + 115, y + 70, '#8f8aa8', 1, 'center');
+          text(s.ready ? String(s.level) : '_  ' + s.level + '  ^', x + 115, y + 82, '#ffd23f', 3, 'center');
+          if (s.ready) text('READY!', x + 115, y + 116, '#7cbd3a', 2, 'center');
+          else {
+            text('[ ] DRIVER   ^ _ LEVEL', x + 115, y + 112, '#c8c4dc', 1, 'center');
+            if (blink(screenT, 20)) text('PRESS OK WHEN READY', x + 115, y + 126, '#ffffff', 1, 'center');
+          }
+          text(I.label(s.src), x + 115, y + 142, '#5a5470', 1, 'center');
         }
-        G.drawTruck(ctx, x + 135, y + 166, 1, screenT + i * 3, false);
+        G.drawTruck(ctx, x + 135, y + 182, 1, screenT + i * 3, false);
       }
-      text('GOOGLE TV: PAIR A BLUETOOTH GAMEPAD FOR THE SECOND PLAYER', W / 2, 270, '#c8c4dc', 1, 'center');
-      text('PARENTS CAN PICK A HIGHER LEVEL THAN THE KIDS!', W / 2, 284, '#8f8aa8', 1, 'center');
-      text('BACK: MENU', W / 2, 310, '#8f8aa8', 1, 'center');
+      const [a, b] = this.slots;
+      if (a && b) {
+        const da = driver(a.driver), db = driver(b.driver);
+        text('HEAD TO HEAD', W / 2, 256, '#8f8aa8', 1, 'center');
+        text(da.name, W / 2 - 40, 268, da.col, 2, 'right');
+        text(h2hWins(a.driver, b.driver) + ' - ' + h2hWins(b.driver, a.driver), W / 2, 268, '#ffffff', 2, 'center');
+        text(db.name, W / 2 + 40, 268, db.col, 2);
+      } else {
+        text('LUCAS VS VANESSA VS DANIEL VS GUESTS', W / 2, 262, '#ffd23f', 1, 'center');
+      }
+      text('GOOGLE TV: PAIR A BLUETOOTH GAMEPAD FOR THE SECOND PLAYER', W / 2, 292, '#c8c4dc', 1, 'center');
+      text('PARENTS CAN PICK A HIGHER LEVEL THAN THE KIDS!', W / 2, 304, '#8f8aa8', 1, 'center');
+      text('BACK: MENU', W / 2, 322, '#8f8aa8', 1, 'center');
     },
   };
 
@@ -281,7 +435,7 @@
     app.mode = mode;
     app.slots = slots || null;
     app.owners = new Map();
-    if (slots) slots.forEach((s, i) => app.owners.set(s.src, i));
+    if (mode === '2p') slots.forEach((s, i) => app.owners.set(s.src, i));
     app.wins = [0, 0];
     app.layout = mode === '1p'
       ? [{ bx: 236, by: 40 }]
@@ -296,7 +450,7 @@
     app.players = [];
     app.pads = [];
     for (let i = 0; i < n; i++) {
-      const level = app.mode === '1p' ? settings.level : app.slots[i].level;
+      const level = app.slots[i].level;
       app.players.push(new C.Player({ index: i, level, seed: app.seed, versus: n === 2, upMode: settings.up, onEvent: makeHandler(i) }));
       app.pads.push(C.newPad());
     }
@@ -306,7 +460,30 @@
     app.paused = false;
     app.phaseT = 0;
     app.winner = -1;
+    app.prevBest = dstat(app.slots[0].driver).best;
     clearFx();
+  }
+
+  const nameOf = (i) => driver(app.slots[i].driver).name;
+  const colOf = (i) => driver(app.slots[i].driver).col;
+
+  /** Saves the end of a 1-player game to the driver's own record. */
+  function recordGame(p) {
+    const st = dstat(app.slots[0].driver);
+    st.games++;
+    st.best = Math.max(st.best, p.score);
+    saveStats();
+  }
+  /** Saves a won 2-player match: a trophy for the winner and the head-to-head tally. */
+  function recordMatch(w) {
+    const win = app.slots[w].driver, lose = app.slots[1 - w].driver;
+    dstat(win).trophies++;
+    dstat(win).games++; dstat(lose).games++;
+    saveStats();
+    const k = h2hKey(win, lose);
+    h2h[k] = h2h[k] || {};
+    h2h[k][win] = (h2h[k][win] || 0) + 1;
+    save('jd.h2h', h2h);
   }
 
   function makeHandler(i) {
@@ -401,9 +578,11 @@
       if (app.phase === 'over') {
         if (!down || screenT < 20 || app.phaseT < 60) return;
         if (a === 'ok' || a === 'start') {
-          const p = app.players[0];
-          if (qualifies(p.score)) go(Initials, { score: p.score, lines: p.lines, level: p.level });
-          else { newRound(); A.playSong('game'); }
+          const p = app.players[0], d = driver(app.slots[0].driver);
+          const entry = { score: p.score, lines: p.lines, level: p.level };
+          if (!qualifies(p.score)) { newRound(); A.playSong('game'); }
+          else if (d.guest) go(Initials, Object.assign(entry, { who: d.id }));
+          else { const e = addScore(d.name, d.id, entry); A.jingle('win'); go(Scores, e); }
         } else if (a === 'back' || a === 'b') go(Title);
         return;
       }
@@ -449,7 +628,7 @@
 
       if (app.phase === 'run') {
         if (app.mode === '1p') {
-          if (ps[0].dead) { app.phase = 'over'; app.phaseT = 0; }
+          if (ps[0].dead) { app.phase = 'over'; app.phaseT = 0; recordGame(ps[0]); }
         } else {
           const dead = ps.map((p) => p.dead);
           if (dead[0] || dead[1]) {
@@ -463,7 +642,10 @@
       if (app.phase === 'round') {
         if (app.phaseT === 40) { A.playSong(null); A.jingle('win'); }
         if (app.phaseT === 200) {
-          if (app.wins[0] >= 2 || app.wins[1] >= 2) { app.phase = 'match'; app.phaseT = 0; A.jingle('win'); }
+          if (app.wins[0] >= 2 || app.wins[1] >= 2) {
+            app.phase = 'match'; app.phaseT = 0; A.jingle('win');
+            recordMatch(app.wins[0] >= 2 ? 0 : 1);
+          }
           else { newRound(); A.playSong('game'); }
         }
       }
@@ -495,24 +677,32 @@
       if (app.goT > 0 && (app.goT & 4)) for (const L of app.layout) text('DROP!', L.bx + BW / 2, L.by + 120, '#7cbd3a', 4, 'center');
       if (app.phase === 'over' && app.phaseT > 40) {
         const p = ps[0];
-        const hi = qualifies(p.score);
+        const hi = qualifies(p.score), d = driver(app.slots[0].driver);
+        const pb = p.score > app.prevBest;
         overlay('GAME OVER', [
           'SCORE ' + p.score + '   LINES ' + p.lines,
-          hi ? 'NEW HIGH SCORE!' : 'LEVEL ' + p.level,
+          hi ? 'NEW HIGH SCORE!' : pb ? 'NEW BEST FOR ' + d.name + '!' : 'LEVEL ' + p.level,
           '',
-          hi ? 'OK: ENTER YOUR NAME' : 'OK: PLAY AGAIN',
+          hi ? (d.guest ? 'OK: ENTER YOUR NAME' : 'OK: SAVE AS ' + d.name) : 'OK: PLAY AGAIN',
           'BACK: MENU',
-        ], hi && blink(screenT, 16) ? 1 : -1);
+        ], (hi || pb) && blink(screenT, 16) ? 1 : -1);
       }
       if (app.phase === 'round' && app.phaseT > 30) {
-        const msg = app.winner < 0 ? 'DRAW!' : 'PLAYER ' + (app.winner + 1) + ' WINS THE ROUND!';
+        const msg = app.winner < 0 ? 'DRAW!' : nameOf(app.winner) + ' WINS THE ROUND!';
         G.panel(ctx, 120, 150, 400, 50, true);
         text(msg, W / 2, 160, '#ffd23f', 2, 'center');
-        text('ROUNDS  ' + app.wins[0] + ' - ' + app.wins[1], W / 2, 182, '#ffffff', 1, 'center');
+        text(nameOf(0) + '  ' + app.wins[0] + ' - ' + app.wins[1] + '  ' + nameOf(1), W / 2, 182, '#ffffff', 1, 'center');
       }
       if (app.phase === 'match') {
         const w = app.wins[0] >= 2 ? 0 : 1;
-        overlay('PLAYER ' + (w + 1) + ' WINS!', ['THE JUNKYARD TROPHY IS YOURS', 'ROUNDS ' + app.wins[0] + ' - ' + app.wins[1], '', 'OK: REMATCH', 'BACK: MENU'], -1, 320);
+        const a = app.slots[0].driver, b = app.slots[1].driver;
+        overlay(nameOf(w) + ' WINS!', [
+          'THE JUNKYARD TROPHY IS YOURS',
+          'ROUNDS ' + app.wins[0] + ' - ' + app.wins[1],
+          'HEAD TO HEAD ' + nameOf(0) + ' ' + h2hWins(a, b) + ' - ' + h2hWins(b, a) + ' ' + nameOf(1),
+          'OK: REMATCH',
+          'BACK: MENU',
+        ], -1, 360);
         const L = app.layout[w];
         G.drawTruck(ctx, L.bx + ((app.phaseT * 2) % (BW + 80)), L.by + 70, 1, app.phaseT);
       }
@@ -554,6 +744,8 @@
 
   function drawPanels1P(p, L) {
     const lx = 108, rx = 412, y = L.by;
+    const d = driver(app.slots[0].driver);
+    text(d.name, lx + 56, y - 26, d.col, 2, 'center');
     G.panel(ctx, lx, y, 112, 152);
     text('SCORE', lx + 8, y + 8, '#8f8aa8', 1);
     text(String(p.score), lx + 104, y + 19, '#ffffff', 2, 'right');
@@ -563,6 +755,9 @@
     text(String(p.lines), lx + 104, y + 91, '#ffffff', 2, 'right');
     text('LEVEL', lx + 8, y + 116, '#8f8aa8', 1);
     text(String(p.level), lx + 104, y + 127, '#7cbd3a', 2, 'right');
+    G.panel(ctx, lx, y + 166, 112, 40);
+    text(d.name + "'S BEST", lx + 8, y + 174, '#8f8aa8', 1);
+    text(String(Math.max(app.prevBest, p.score)), lx + 104, y + 185, d.col, 2, 'right');
 
     G.panel(ctx, rx, y, 112, 152);
     text('NEXT', rx + 56, y + 8, '#8f8aa8', 1, 'center');
@@ -586,8 +781,7 @@
     const px = i === 0 ? L.bx + BW + 12 : L.bx - 12 - 96;
     const y = L.by;
     G.panel(ctx, px, y, 96, 230);
-    const col = i === 0 ? '#ff7a5c' : '#7cc8ff';
-    text('PLAYER ' + (i + 1), px + 48, y + 7, col, 1, 'center');
+    text(nameOf(i), px + 48, y + 7, colOf(i), 1, 'center');
     for (let k = 0; k < 2; k++) text('*', px + 40 + k * 12, y + 19, app.wins[i] > k ? '#ffd23f' : '#3a3650', 1);
     text('NEXT', px + 48, y + 32, '#8f8aa8', 1, 'center');
     G.drawNext(ctx, p.next, px + 20, y + 46);
@@ -623,11 +817,7 @@
     finish() {
       const name = this.letters.map((i) => LETTERS[i]).join('');
       settings.name = name; saveSettings();
-      const e = { name, score: this.entry.score, lines: this.entry.lines, level: this.entry.level, t: Date.now() };
-      scores.push(e);
-      scores.sort((a, b) => b.score - a.score);
-      scores = scores.slice(0, 10);
-      save('jd.scores', scores);
+      const e = addScore(name, this.entry.who, this.entry);
       A.jingle('win');
       go(Scores, e);
     },
@@ -682,7 +872,8 @@
       scores.forEach((s, i) => {
         const y = 80 + i * 21;
         const hl = this.hl && s === this.hl;
-        const col = hl ? (blink(screenT, 10) ? '#ffd23f' : '#ffffff') : i === 0 ? '#ffd23f' : '#c8c4dc';
+        const own = s.who && DRIVERS.some((d) => d.id === s.who && !d.guest) ? driver(s.who).col : null;
+        const col = hl ? (blink(screenT, 10) ? '#ffd23f' : '#ffffff') : own || (i === 0 ? '#ffd23f' : '#c8c4dc');
         text((i + 1) + '.', 176, y, col, 2, 'right');
         text(s.name, 196, y, col, 2);
         text(String(s.score), 380, y, col, 2, 'right');
@@ -701,7 +892,8 @@
     ['#c8c4dc', 'CRUSH 4 ROWS AT ONCE FOR A MONSTER CRUSH AND HUGE POINTS.'],
     ['#c8c4dc', 'IF THE CRATES REACH THE TOP, THE GAME IS OVER.'],
     ['', ''],
-    ['#ffd23f', '2 PLAYERS'],
+    ['#ffd23f', 'DRIVERS AND 2 PLAYERS'],
+    ['#c8c4dc', 'PICK LUCAS, VANESSA, DANIEL OR A GUEST. EACH KEEPS THEIR OWN LEVEL.'],
     ['#c8c4dc', 'CRUSH 2 OR MORE ROWS TO DUMP JUNK ON YOUR RIVAL. WIN 2 ROUNDS.'],
     ['', ''],
     ['#ffd23f', 'CONTROLS'],
@@ -719,7 +911,7 @@
       ctx.drawImage(G.S.bg, 0, 0);
       text('HOW TO PLAY', W / 2, 16, '#ffd23f', 3, 'center');
       G.panel(ctx, 64, 46, 512, 258);
-      HELP.forEach(([col, s], i) => { if (s) text(s, 80, 58 + i * 15, col, 1); });
+      HELP.forEach(([col, s], i) => { if (s) text(s, 80, Math.round(54 + i * 14.6), col, 1); });
       text('PRESS ANY BUTTON', W / 2, 316, '#8f8aa8', 1, 'center');
       G.drawTruck(ctx, 560, 300, 1, screenT);
     },
@@ -803,7 +995,7 @@
   }
 
   // test hook (used by the automated smoke test only)
-  JD.debug = { app, go, screens: { Title, Join, Play, Initials, Scores, Help }, startGame, settings, get screen() { return screen; } };
+  JD.debug = { app, go, screens: { Title, Pick, Join, Play, Initials, Scores, Help }, startGame, settings, get stats() { return stats; }, get screen() { return screen; } };
 
   go(Title);
   if (I.native) A.unlock(); // the Android app allows sound without a first key press

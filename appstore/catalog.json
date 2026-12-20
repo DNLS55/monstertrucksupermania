@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T12:39:50Z",
+  "updated": "2026-12-20T12:47:27Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -51,12 +51,12 @@
       "summary": "Old-school falling-crate puzzle: stack the crates to fill whole rows, and a monster truck flattens them. 1 player, or 2 players head to head (remote plus a gamepad).",
       "banner": "art/th.family.junkyarddrop.png",
       "apk": "apks/th.family.junkyarddrop.apk",
-      "versionCode": 27,
-      "versionName": "1.0.27",
-      "sha256": "409eb35922390c9967e70fc2454b76db04773df0a7c07e912076d14952556d7a",
-      "size": 145277,
-      "changes": "First version.",
-      "source": "bcc0a7c13462c7689af8bc1cea8b995accbb49743473b4c59e72b584b9a3f9a8",
+      "versionCode": 28,
+      "versionName": "1.0.28",
+      "sha256": "846cf68219910216724f26415e34448afcca2de5eafb95ee9b5a4399512f3e98",
+      "size": 153469,
+      "changes": "Driver select: Lucas, Vanessa, Daniel, Guest 1 and Guest 2 – each with their own level, best score, trophies and head-to-head record.",
+      "source": "8d23c38d4ce6378ed86af33f6b3189d18a5269cfd2c0210533533d25ff44eab5",
       "published": "2026-12-20"
     }
   ],
