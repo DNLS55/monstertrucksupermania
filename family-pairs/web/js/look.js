@@ -106,7 +106,7 @@
     g.addColorStop(0, p.col || '#9ab'); g.addColorStop(1, shade(p.col || '#9ab', -0.18));
     ctx.fillStyle = g; ctx.fill();
     ctx.restore();
-    if (p.kind === 'cat') emoji(ctx, '🐱', x + s / 2, y + s / 2, s * 0.56);
+    if (p.kind === 'cat' || p.kind === 'dog') emoji(ctx, p.kind === 'cat' ? '🐱' : '🐶', x + s / 2, y + s / 2, s * 0.56);
     else if (p.guest) text(ctx, '?', x + s / 2, y + s / 2, { size: s * 0.46, weight: 600, color: '#fff', align: 'center', base: 'middle' });
     else text(ctx, initials(p.name), x + s / 2, y + s / 2 + s * 0.02, { size: s * 0.38, weight: 600, color: '#fff', align: 'center', base: 'middle' });
   };
@@ -120,12 +120,12 @@
   L.shade = shade;
 
   const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  // Every pair is a real person: the players first, then everyone else (those with a photo first).
-  // With more people than pairs, the ones left out are chosen at random – never a player.
+  // Every pair is a real person: the players first, then the family (those with a photo first),
+  // then friends to fill the board. A different mix each game; a player is never left out.
   L.deckIds = function (pairs, rnd, playerIds, hasPhoto) {
-    const family = JD.People.map((p) => p.id);
-    const others = shuffle(family.filter((id) => !playerIds.includes(id)), rnd);
-    if (hasPhoto) others.sort((a, b) => (hasPhoto(b) ? 1 : 0) - (hasPhoto(a) ? 1 : 0));
-    return family.filter((id) => playerIds.includes(id)).concat(others).slice(0, pairs);
+    const rank = (p) => (p.friend ? 2 : 0) + (hasPhoto && hasPhoto(p.id) ? 0 : 4);
+    const others = shuffle(JD.People.filter((p) => !playerIds.includes(p.id)), rnd);
+    others.sort((a, b) => rank(a) - rank(b));
+    return playerIds.filter((id) => JD.People.some((p) => p.id === id)).concat(others.map((p) => p.id)).slice(0, pairs);
   };
 })(window.JD = window.JD || {});

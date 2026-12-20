@@ -63,7 +63,12 @@ await browser.close();
 
 const ids = Object.keys(photos);
 if (!ids.length) { console.error('No photos found.'); process.exit(1); }
-const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), iter = 200000;
+// Same code again: keep the old salt, so TVs that already know the code keep the photos without retyping it.
+let salt = crypto.randomBytes(16);
+const iv = crypto.randomBytes(12), iter = 200000;
+if (opt('--code', '') && fs.existsSync(out)) {
+  try { salt = Buffer.from(JSON.parse(fs.readFileSync(out, 'utf8')).salt, 'base64'); } catch (e) { /* new salt */ }
+}
 const key = crypto.pbkdf2Sync(code, salt, iter, 32, 'sha256');
 const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
 const ct = Buffer.concat([cipher.update(JSON.stringify(photos), 'utf8'), cipher.final(), cipher.getAuthTag()]);
