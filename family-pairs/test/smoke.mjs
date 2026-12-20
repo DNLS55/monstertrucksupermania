@@ -46,46 +46,49 @@ const state = () => page.evaluate(() => {
 });
 const check = (cond, msg) => { if (!cond) { errors.push('check failed: ' + msg); console.error('FAIL', msg); } else console.log('ok  ', msg); };
 const goTo = async (i) => { // move the cursor to card i with the arrow keys
-  const { cur, cols } = await page.evaluate(() => ({ cur: window.JD.debug.g.cur, cols: window.JD.debug.g.L.cols }));
+  const { cur, cols } = await page.evaluate(() => ({ cur: window.JD.debug.g.cur, cols: window.JD.debug.g.lay.cols }));
   let dc = (i % cols) - (cur % cols), dr = Math.floor(i / cols) - Math.floor(cur / cols);
   while (dc > 0) { await press('ArrowRight'); dc--; } while (dc < 0) { await press('ArrowLeft'); dc++; }
   while (dr > 0) { await press('ArrowDown'); dr--; } while (dr < 0) { await press('ArrowUp'); dr++; }
 };
 const flip = async (i) => { await goTo(i); await press('Enter'); await wait(120); };
+const settle = () => page.waitForFunction(() => { const g = window.JD.debug.g; return !g.reveal && g.wait === 0 && g.open.length === 0; }, null, { timeout: 8000 });
 
 await page.goto(url);
 await wait(1500);
+const window_people = await page.evaluate(() => window.JD.People.map((p) => p.id));
 await shot('01-title');
 check((await state()).screen === 'Title', 'title screen shows');
 
-// players: Lucas plus Vanessa, medium deck
+// players: Lucas plus Vanessa, medium deck (12 pairs)
 await press('Enter'); await wait(200);
 check((await state()).screen === 'Setup', 'PLAY opens the player list');
-await press('ArrowDown'); await press('ArrowRight'); // player 2 -> first free person (Vanessa)
-await press('ArrowDown'); await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight'); // cards: 10 pairs
+await press('ArrowRight'); await press('Enter'); // player 2 -> first free person (Vanessa)
+await press('ArrowDown'); await press('ArrowRight'); // cards: 12 pairs
 await wait(300); await shot('02-players');
 await press('ArrowDown'); await press('Enter'); await wait(600);
 let s = await state();
 check(s.screen === 'Play' && s.players.length === 2 && s.players[1].id === 'vanessa', 'game starts with Lucas and Vanessa (' + s.players.map((p) => p.id) + ')');
-check(s.cards.length === 20, '10 pairs make 20 cards');
+check(s.cards.length === 24, '12 pairs make 24 cards');
+check(s.cards.every((id) => window_people.includes(id)), 'every card is a family member or friend');
 check(s.cards.includes('lucas') && s.cards.includes('vanessa'), "the players' own faces are in the deck");
 const famous = s.cards.filter((id) => !['lucas', 'vanessa'].includes(id));
 console.log('     deck:', [...new Set(s.cards)].join(', '));
 
 // a pair: same player goes again
 const first = s.cards.indexOf('lucas'), second = s.cards.lastIndexOf('lucas');
-await flip(first); await flip(second); await wait(1200);
+await flip(first); await flip(second); await wait(1300);
 await shot('03-pair-found');
+await settle();
 s = await state();
 check(s.players[0].pairs === 1 && s.turn === 0, 'Lucas finds his own pair and goes again');
-await wait(1200);
 
 // a miss: next player's turn
 const ids = s.cards;
 let a = ids.findIndex((id, i) => s.states[i] === 'down'), b = ids.findIndex((id, i) => s.states[i] === 'down' && id !== ids[a]);
-await flip(a); await flip(b); await wait(500);
+await flip(a); await flip(b); await wait(900);
 await shot('04-miss');
-await wait(1600);
+await settle(); await wait(300);
 s = await state();
 check(s.turn === 1, "a miss passes the turn to Vanessa");
 await shot('05-vanessas-turn');
@@ -101,22 +104,24 @@ for (;;) {
   const i = s.states.findIndex((st) => st === 'down');
   if (i < 0) break;
   const j = s.cards.findIndex((id, k) => k !== i && id === s.cards[i] && s.states[k] === 'down');
-  await flip(i); await flip(j); await wait(700);
+  await flip(i); await flip(j); await settle();
 }
 await wait(2600);
 await shot('07-result');
 s = await state();
-check(s.over && s.players[1].pairs === 9, 'all pairs found, Vanessa has 9');
+check(s.over && s.players[1].pairs === 11, 'all pairs found, Vanessa has 11');
 const st = await page.evaluate(() => JSON.parse(localStorage.getItem('fp.stats')));
 check(st.vanessa.wins === 1 && st.lucas.games === 1, 'win and games saved');
 await press('Escape'); await wait(300);
 
 // solo hard game, finished through the debug hook
-await page.evaluate(() => { const d = window.JD.debug; d.settings.pairs = 15; d.startGame(['aimee']); });
-await wait(800); await shot('08-hard');
+await page.evaluate(() => { const d = window.JD.debug; d.settings.pairs = 18; d.startGame(['aimee']); });
+await wait(1600); await shot('08-big');
 s = await state();
-check(s.cards.length === 30 && s.cards.includes('aimee'), '15 pairs make 30 cards, Aimee included');
-check(new Set(s.cards).size === 15, 'every picture appears exactly twice');
+check(s.cards.length === 36 && s.cards.includes('aimee'), '6 × 6 grid: 18 pairs make 36 cards, Aimee included');
+check(new Set(s.cards).size === 18 && s.cards.every((id) => window_people.includes(id)), '18 different family members and friends, each exactly twice');
+await page.evaluate(() => { const g = window.JD.debug.g; g.cards.forEach((c, i) => { if (i % 3 === 0) { c.state = 'up'; c.flip = 1; } }); });
+await wait(300); await shot('08b-big-faces');
 
 // how to play
 await page.evaluate(() => window.JD.debug.go(window.JD.debug.screens.Title));
@@ -153,14 +158,7 @@ phone.on('pageerror', (e) => errors.push('phone pageerror: ' + e.message));
 await phone.goto(url); await phone.waitForTimeout(1200);
 await phone.evaluate(() => { const d = window.JD.debug; d.settings.pairs = 6; d.startGame(['lucas']); });
 await phone.waitForTimeout(400);
-const tapPos = await phone.evaluate(() => {
-  const d = window.JD.debug, c = d.g.L, i = 0;
-  const x = d.g.bx + (c.cw / 2), y = d.g.by + c.ch / 2;
-  const view = document.getElementById('screen'), r = view.getBoundingClientRect();
-  const s = Math.min(view.width / 640, view.height / 360); const sc = s >= 2 ? Math.floor(s) : s;
-  const ox = (view.width - 640 * sc) / 2, oy = (view.height - 360 * sc) / 2, k = r.width / view.width;
-  return { x: (ox + x * sc) * k, y: (oy + y * sc) * k, i };
-});
+const tapPos = await phone.evaluate(() => window.JD.debug.cardCss(0));
 await phone.touchscreen.tap(tapPos.x, tapPos.y); await phone.waitForTimeout(400);
 check(await phone.evaluate(() => window.JD.debug.g.cards[0].state === 'up'), 'tapping a card turns it over');
 await phone.screenshot({ path: path.join(out, '12-phone.png') });

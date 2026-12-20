@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T13:12:04Z",
+  "updated": "2026-12-20T13:33:39Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -62,15 +62,15 @@
     {
       "id": "th.family.familypairs",
       "name": "Family Pairs",
-      "summary": "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Most cards are the family and friends with their names, so Lucas learns who is who. One remote is enough.",
+      "summary": "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Every card is a member of the family or a friend with their name, so Lucas learns who is who. Up to 18 pairs on a 6 × 6 grid. One remote is enough.",
       "banner": "art/th.family.familypairs.png",
       "apk": "apks/th.family.familypairs.apk",
-      "versionCode": 29,
-      "versionName": "1.0.29",
-      "sha256": "868e4037f17c6a13c884918cf9bf2140a71178740c7d0ce705c2165811159feb",
-      "size": 112580,
-      "changes": "New: memory game with the family and friends, 1–4 players.",
-      "source": "fa3b9ea98e5ef66d4176f275f53b4a713cef14656b62c8e56bd10c07305fcbdd",
+      "versionCode": 30,
+      "versionName": "1.0.30",
+      "sha256": "21c554b51d9072cbc76a36646121d2dd1a80ab844293163a0cf3fd8ca0633a27",
+      "size": 210818,
+      "changes": "New modern look, sharp up to 4K. Every card is now a family member or friend. New big game: 18 pairs on a 6 × 6 grid. Softer music.",
+      "source": "4856e53a30e97f60d5224847ecda240f3338d26cfd02c27308a30e36d297752e",
       "published": "2026-12-20"
     }
   ],

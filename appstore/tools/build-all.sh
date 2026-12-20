@@ -43,7 +43,7 @@ build th.family.junkyarddrop "$ROOT/junkyard-drop/android/build-apk.sh" Junkyard
   "${JUNK_CHANGES:-}" "$ROOT/junkyard-drop/web" "$ROOT/junkyard-drop/android/app/src/main" "$ROOT/junkyard-drop/android/build-apk.sh"
 
 build th.family.familypairs "$ROOT/family-pairs/android/build-apk.sh" FamilyPairs.apk \
-  "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Most cards are the family and friends with their names, so Lucas learns who is who. One remote is enough." \
+  "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Every card is a member of the family or a friend with their name, so Lucas learns who is who. Up to 18 pairs on a 6 × 6 grid. One remote is enough." \
   "${PAIRS_CHANGES:-}" "$ROOT/family-pairs/web" "$ROOT/family-pairs/android/app/src/main" "$ROOT/family-pairs/android/build-apk.sh"
 
 build th.family.appstore "$ROOT/appstore/android/build-apk.sh" FamilyApps.apk \
