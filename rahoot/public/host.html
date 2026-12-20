@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b2475">
+  <title>Rahoot – host</title>
+  <link rel="icon" href="/img/rahoot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/rahoot.css">
+  <script src="/socket.io/socket.io.min.js" defer></script>
+  <script src="/js/host.js" type="module"></script>
+</head>
+<body>
+  <div id="app" class="host-shell">
+    <noscript><p class="host-content">Rahoot needs JavaScript to run.</p></noscript>
+  </div>
+  <canvas id="confetti" hidden></canvas>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

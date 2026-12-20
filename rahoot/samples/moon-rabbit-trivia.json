@@ -1,0 +1,111 @@
+{
+  "id": "sample-moon-rabbit-trivia",
+  "title": "Moon Rabbit Trivia",
+  "description": "Rabbits, the Moon and the rabbit in the Moon. A warm-up quiz for any class.",
+  "questions": [
+    {
+      "type": "quiz",
+      "text": "The Sanskrit word for the Moon, śaśin (ศศิน in Thai), literally means…",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Marked with a hare", "correct": true },
+        { "text": "Silver lamp", "correct": false },
+        { "text": "Queen of the night", "correct": false },
+        { "text": "Round mirror", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Rabbits belong to which order of mammals?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Rodentia", "correct": false },
+        { "text": "Lagomorpha", "correct": true },
+        { "text": "Carnivora", "correct": false },
+        { "text": "Marsupialia", "correct": false }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "A rabbit's front teeth never stop growing.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": true },
+        { "text": "False", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "In Chinese folklore, what is the Jade Rabbit on the Moon pounding?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Gunpowder", "correct": false },
+        { "text": "Tea leaves", "correct": false },
+        { "text": "The elixir of life", "correct": true },
+        { "text": "Ink", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "In which year did Apollo 11 land the first people on the Moon?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "1959", "correct": false },
+        { "text": "1965", "correct": false },
+        { "text": "1969", "correct": true },
+        { "text": "1972", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "China's first lunar rover (2013) was named after the Moon Rabbit. What is it called?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "Tiangong", "correct": false },
+        { "text": "Shenzhou", "correct": false },
+        { "text": "Long March", "correct": false },
+        { "text": "Yutu", "correct": true }
+      ]
+    },
+    {
+      "type": "truefalse",
+      "text": "Carrots should be the main part of a pet rabbit's diet.",
+      "time": 10,
+      "points": "standard",
+      "answers": [
+        { "text": "True", "correct": false },
+        { "text": "False", "correct": true }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Roughly how long does the Moon take to orbit the Earth once (measured against the stars)?",
+      "time": 20,
+      "points": "standard",
+      "answers": [
+        { "text": "About 14 days", "correct": false },
+        { "text": "About 27 days", "correct": true },
+        { "text": "About 45 days", "correct": false },
+        { "text": "About a year", "correct": false }
+      ]
+    },
+    {
+      "type": "quiz",
+      "text": "Double points! What is a group of rabbits called?",
+      "time": 20,
+      "points": "double",
+      "answers": [
+        { "text": "A pride", "correct": false },
+        { "text": "A murder", "correct": false },
+        { "text": "A school", "correct": false },
+        { "text": "A colony", "correct": true }
+      ]
+    }
+  ]
+}
