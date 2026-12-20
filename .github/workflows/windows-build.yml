@@ -3,7 +3,9 @@ name: Windows build
 on:
   push:
     branches: ['**']
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
   pull_request:
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
   workflow_dispatch:
 
 permissions:

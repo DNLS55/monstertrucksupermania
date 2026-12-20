@@ -1,0 +1,34 @@
+Pandrew – third-party components
+================================
+
+Pandrew's own code, artwork (icon, chicks, heat lamp) and music (the tunes "Pandrew's Groove",
+"Andrew's Mood" and "Drew Lightly", and the synthesised instruments) are original to Pandrew.
+
+Pandrew.exe bundles the following, each under its own licence:
+
+- .NET runtime and Windows Forms – MIT licence. https://github.com/dotnet/runtime
+- Magick.NET – Apache License 2.0. https://github.com/dlemstra/Magick.NET
+- ImageMagick – ImageMagick licence (Apache-2.0 style). https://imagemagick.org/script/license.php
+- libheif – GNU LGPL 3.0. https://github.com/strukturag/libheif
+- libde265 – GNU LGPL 3.0. https://github.com/strukturag/libde265
+  (libheif and libde265 are inside the separate native library Magick.Native-Q8-x64.dll, which
+  Pandrew.exe unpacks and loads at run time; it can be replaced with a compatible build.)
+- Other image libraries inside Magick.Native (libjpeg-turbo, libpng, zlib, libwebp, libaom, dav1d,
+  libtiff, lcms2 and others) – permissive licences (BSD/IJG/zlib/MIT style).
+- NAudio – MIT licence. https://github.com/naudio/NAudio
+- PdfPig – Apache License 2.0. https://github.com/UglyToad/PdfPig
+- MimeKit and MimeKit.Core – MIT licence. https://github.com/jstedfast/MimeKit
+- BouncyCastle.Cryptography – MIT licence. https://github.com/bcgit/bc-csharp
+- MsgReader – MIT licence. https://github.com/Sicos1977/MSGReader
+- RtfPipe – MIT licence. https://github.com/erdomke/RtfPipe
+- OpenMcdf – Mozilla Public License 2.0 (unmodified; source at https://github.com/ironfede/openmcdf)
+- UTF-unknown – Mozilla Public License 1.1 (unmodified; source at https://github.com/CharsetDetector/UTF-unknown)
+- Microsoft.Maui.Graphics – MIT licence. https://github.com/dotnet/maui
+- Windows SDK projection for .NET (Microsoft.Windows.SDK.NET, WinRT.Runtime) – MIT licence.
+  https://github.com/microsoft/CsWinRT
+
+Pandrew uses, but does not include, programs already on the computer: the text recognition and
+PDF renderer built into Windows, Microsoft Office, Microsoft Edge, LibreOffice, and – only when
+installed and signed in by the user – Claude Code and the OpenAI Codex CLI.
+
+The full licence texts are available at the links above.
