@@ -22,10 +22,21 @@ the Fiesta Pavilion, and the garden terrace on the seawall.
 | Cross | Open, examine, pick up |
 | Triangle | Items, files and map |
 | L1 / R1 | Switch weapon / quick turn |
-| Create / Options | Map / pause |
+| Create / Options | Map / menu (resume, items, map, how to play, settings, quit to title) |
 
 The TV remote also works (D-pad, OK to act or aim, Back for items), and the keyboard in a browser
 (WASD, E, Shift, Q to aim, Space to fire, R, Tab, F, C, M, Esc).
+
+## Opening and tutorial
+
+The game opens with a fall from deep space onto the Earth, the Philippines, Manila and the hotel (`js/intro.js`):
+the planet is ray-traced in one shader with nested imagery, then a typhoon, lightning and a dive through the storm.
+Any button skips it; “Watch the opening” on the title screen plays it again. A new game starts with a short
+tutorial, which can be skipped (hold L1 + R1) or turned off in Settings.
+
+Imagery in `web/assets/earth/` (see `CREDITS.txt` there): NASA Blue Marble and Black Marble via NASA GIBS
+(public domain), the three.js example Earth textures (MIT), and a street-light map of Manila rendered from
+OpenStreetMap data, © OpenStreetMap contributors (ODbL).
 
 ## Files
 
