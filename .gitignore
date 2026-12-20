@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+app-dist/
+test/fixtures/real/
+test/fixtures/generated/
+test-results/
+playwright-report/
+*.log
+pandrew-download/

@@ -1,0 +1,100 @@
+{
+  "name": "andrew-and-blue",
+  "productName": "Andrew and Blue",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Andréw & Blue: offline HEIC/HEIF to PDF converter for Windows",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "libheif-js": "1.23.7"
+  },
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "start": "npm run build:renderer && electron .",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "node test/e2e/run-e2e.mjs",
+    "fixtures": "python3 scripts/make-fixtures.py test/fixtures/generated --big && node scripts/fetch-samples.mjs",
+    "dist": "npm run build:renderer && electron-builder --win --x64 --publish never"
+  },
+  "author": {
+    "name": "Andréw & Blue"
+  },
+  "build": {
+    "appId": "com.andrewandblue.heic2pdf",
+    "productName": "Andrew and Blue",
+    "copyright": "Andréw & Blue",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**",
+      "src/preload/**",
+      "src/shared/**",
+      "app-dist/**",
+      "package.json",
+      "!**/*.map",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "node_modules/libheif-js/LICENSE",
+        "to": "licenses/libheif-js-LICENSE.txt"
+      },
+      {
+        "from": "node_modules/libheif-js/libheif-wasm/LICENSE",
+        "to": "licenses/libheif-LICENSE.txt"
+      }
+    ],
+    "asar": true,
+    "compression": "normal",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "AndrewAndBlue",
+      "artifactName": "AndrewAndBlue-${version}-win-x64.${ext}",
+      "signAndEditExecutable": true,
+      "verifyUpdateCodeSignature": false
+    },
+    "portable": {
+      "artifactName": "AndrewAndBlue-${version}-portable.exe"
+    },
+    "extraFiles": [
+      {
+        "from": "build/README-Windows.txt",
+        "to": "README.txt"
+      }
+    ]
+  }
+}

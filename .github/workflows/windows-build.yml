@@ -1,0 +1,91 @@
+name: Windows build
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
+  pull_request:
+    paths-ignore: ['pandrew/**', '.github/workflows/pandrew.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, test and package (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_CACHE: ${{ github.workspace }}\.cache\electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install test tools (Pillow, pillow-heif, pypdf)
+        run: python -m pip install --disable-pip-version-check pillow pillow-heif pypdf numpy
+
+      - name: Make and fetch test photos
+        run: |
+          python scripts/make-fixtures.py test/fixtures/generated --big
+          node scripts/fetch-samples.mjs
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Package (zip + portable exe)
+        run: npm run dist
+
+      - name: End-to-end test on the packaged app
+        env:
+          AB_APP_EXE: ${{ github.workspace }}\dist\win-unpacked\AndrewAndBlue.exe
+          AB_E2E_OUT: ${{ github.workspace }}\test-results\e2e
+          PYTHON: python
+        run: node test/e2e/run-e2e.mjs
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndrewAndBlue-win-x64-zip
+          path: dist/AndrewAndBlue-*-win-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload portable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndrewAndBlue-portable-exe
+          path: dist/AndrewAndBlue-*-portable.exe
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload test results (screenshots, PDFs, logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/e2e
+          if-no-files-found: ignore
