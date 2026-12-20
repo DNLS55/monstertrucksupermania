@@ -3,9 +3,9 @@ name: Windows build
 on:
   push:
     branches: ['**']
-    paths-ignore: ['bangkok-kart/**', 'appstore/**', '.github/workflows/bangkok-kart-tv.yml', '.github/workflows/bangkok-kart-mac.yml', '.github/workflows/appstore-tv.yml']
+    paths-ignore: ['bangkok-kart/**', 'appstore/**', '.github/workflows/bangkok-kart-tv.yml', '.github/workflows/bangkok-kart-mac.yml', '.github/workflows/appstore-tv.yml', 'junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
   pull_request:
-    paths-ignore: ['bangkok-kart/**', 'appstore/**', '.github/workflows/bangkok-kart-tv.yml', '.github/workflows/bangkok-kart-mac.yml', '.github/workflows/appstore-tv.yml']
+    paths-ignore: ['bangkok-kart/**', 'appstore/**', '.github/workflows/bangkok-kart-tv.yml', '.github/workflows/bangkok-kart-mac.yml', '.github/workflows/appstore-tv.yml', 'junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,5 @@
+Earth imagery used in the opening:
+- day.jpg, lights.jpg, clouds.jpg: three.js example textures (MIT licence), based on NASA Visible Earth imagery.
+- reg_day.jpg, bay_day.jpg: NASA Blue Marble Shaded Relief and Bathymetry, via NASA GIBS (public domain).
+- reg_night.jpg, bay_night.jpg: NASA Black Marble (VIIRS night lights, 2016), via NASA GIBS (public domain).
+- city.jpg: rendered for this game from OpenStreetMap data, © OpenStreetMap contributors, ODbL 1.0.

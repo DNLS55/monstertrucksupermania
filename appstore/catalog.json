@@ -30,6 +30,48 @@
       "changes": "First version.",
       "source": "7ebbb5640ed686c249730ba591de5b4dd23323631e76095fb7e8cd3a79c692a8",
       "published": "2026-12-19"
+    },
+    {
+      "id": "th.family.nightresidents",
+      "name": "Night Residents",
+      "summary": "Survival horror in Manila’s grand old hotel on a typhoon night. Fixed cameras, scarce ammunition, locked doors, and a Night Manager who will not stop. Best with a PS5 or other controller.",
+      "banner": "art/th.family.nightresidents.png",
+      "apk": "apks/th.family.nightresidents.apk",
+      "versionCode": 26,
+      "versionName": "1.0.26",
+      "sha256": "4e94c8f948ca4eaa651c53f3503244f9b062c25610ce24ee48eb1f530334b6e7",
+      "size": 4950724,
+      "changes": "New opening: a fall from space onto the Philippines, Manila and the hotel. A tutorial, a clearer menu (OPTIONS), subtitles that fit on screen, and more natural rain.",
+      "source": "93378b03611b95884dd994c8b85f27940dc0ad535802c50ad0f66a8e81e47ef4",
+      "published": "2026-12-20"
+    },
+    {
+      "id": "th.family.junkyarddrop",
+      "name": "Junkyard Drop",
+      "summary": "Old-school falling-crate puzzle: stack the crates to fill whole rows, and a monster truck flattens them. 1 player, or 2 players head to head (remote plus a gamepad).",
+      "banner": "art/th.family.junkyarddrop.png",
+      "apk": "apks/th.family.junkyarddrop.apk",
+      "versionCode": 28,
+      "versionName": "1.0.28",
+      "sha256": "846cf68219910216724f26415e34448afcca2de5eafb95ee9b5a4399512f3e98",
+      "size": 153469,
+      "changes": "Driver select: Lucas, Vanessa, Daniel, Guest 1 and Guest 2 – each with their own level, best score, trophies and head-to-head record.",
+      "source": "8d23c38d4ce6378ed86af33f6b3189d18a5269cfd2c0210533533d25ff44eab5",
+      "published": "2026-12-20"
+    },
+    {
+      "id": "th.family.familypairs",
+      "name": "Family Pairs",
+      "summary": "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Every card is a member of the family or a friend with their name, so Lucas learns who is who. Up to 18 pairs on a 6 × 6 grid. One remote is enough.",
+      "banner": "art/th.family.familypairs.png",
+      "apk": "apks/th.family.familypairs.apk",
+      "versionCode": 33,
+      "versionName": "1.0.33",
+      "sha256": "a86df550fb29126d38af22ba5e156e4a6798e79ec4d7f90a67c074c9bbaee000",
+      "size": 2164677,
+      "changes": "Asks for the family code at start, so the real photos switch on straight away.",
+      "source": "3c5b700caae14cb92e125f7986cd1cfbd6d39f6cacf9b7533d54869f96216b14",
+      "published": "2026-12-20"
     }
   ],
   "play": []
