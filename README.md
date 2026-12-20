@@ -62,3 +62,8 @@ scripts/         renderer build, fixture generation, sample download
 ```
 
 Third-party components and licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Also in this repository
+
+- [`junkyard-drop/`](junkyard-drop/README.md) – **Junkyard Drop**, an old-school falling-crate puzzle game
+  for Google TV / Android TV, for one or two players.

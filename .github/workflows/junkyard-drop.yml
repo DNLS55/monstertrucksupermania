@@ -1,0 +1,84 @@
+name: Junkyard Drop (Google TV / Android)
+
+on:
+  push:
+    paths: ['junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
+  pull_request:
+    paths: ['junkyard-drop/**', '.github/workflows/junkyard-drop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: junkyard-drop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build APK / AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JD_VERSION_CODE: ${{ github.run_number }}
+      HAS_UPLOAD_KEY: ${{ secrets.JD_UPLOAD_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Game rule tests
+        run: node --test junkyard-drop/test/core.test.js
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build debug APK (for sideloading) and run Android lint
+        run: gradle -p junkyard-drop/android assembleDebug lintDebug
+
+      - name: Build signed release APK and AAB (Google Play)
+        if: env.HAS_UPLOAD_KEY == 'true'
+        env:
+          JD_KEYSTORE_BASE64: ${{ secrets.JD_UPLOAD_KEYSTORE_BASE64 }}
+          JD_KEYSTORE_PASSWORD: ${{ secrets.JD_UPLOAD_KEYSTORE_PASSWORD }}
+          JD_KEY_ALIAS: ${{ secrets.JD_UPLOAD_KEY_ALIAS }}
+          JD_KEY_PASSWORD: ${{ secrets.JD_UPLOAD_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$JD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export JD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          gradle -p junkyard-drop/android assembleRelease bundleRelease
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Collect files
+        run: |
+          mkdir -p out
+          cp junkyard-drop/android/app/build/outputs/apk/debug/app-debug.apk out/JunkyardDrop-debug.apk
+          if [ -f junkyard-drop/android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp junkyard-drop/android/app/build/outputs/apk/release/app-release.apk out/JunkyardDrop.apk
+            cp junkyard-drop/android/app/build/outputs/bundle/release/app-release.aab out/JunkyardDrop.aab
+          fi
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JunkyardDrop-android
+          path: out/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: JunkyardDrop-lint-report
+          path: junkyard-drop/android/app/build/reports/
+          if-no-files-found: ignore
