@@ -113,11 +113,13 @@
     o = o || {};
     const c = A.ctx;
     const osc = c.createOscillator();
+    // soft, round tones only: no chiptune pulse or square waves
+    if (typeof wave !== 'string' || wave === 'square' || wave === 'sawtooth') wave = 'sine';
     if (typeof wave === 'string') osc.type = wave; else osc.setPeriodicWave(wave);
     osc.frequency.setValueAtTime(f, t);
     if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.slide || dur));
     const g = c.createGain();
-    const a = o.a || 0.004, r = Math.min(o.r || 0.04, dur / 2);
+    const a = o.a || 0.012, r = Math.min(o.r || 0.08, dur / 2);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + a);
     g.gain.setValueAtTime(vol, t + Math.max(a, dur - r));
@@ -148,15 +150,15 @@
     const so = A.song, sd = stepDur();
     const L = so.lead[s % so.lead.length];
     if (L) {
-      tone(musicBus, pulse25, freq(L.n), t, L.len * sd * 0.9, so.leadVol);
-      tone(musicBus, pulse12, freq(L.n) * 1.003, t + sd * 0.5, L.len * sd * 0.6, so.leadVol * 0.25);
+      tone(musicBus, 'sine', freq(L.n), t, L.len * sd * 0.9, so.leadVol * 1.3, { r: 0.2 });
+      tone(musicBus, 'triangle', freq(L.n) * 2, t, Math.min(0.18, L.len * sd * 0.5), so.leadVol * 0.18);
     }
     const B = so.bass[s % so.bass.length];
-    if (B) tone(musicBus, 'triangle', freq(B.n), t, B.len * sd * 0.85, 0.28);
+    if (B) tone(musicBus, 'sine', freq(B.n), t, B.len * sd * 0.85, 0.3, { r: 0.12 });
     const D = so.drums[s % so.drums.length];
-    if (D === 'K') tone(musicBus, 'sine', 150, t, 0.13, 0.5, { to: 40, slide: 0.11 });
-    else if (D === 'S') { noise(musicBus, t, 0.12, 0.22, 'bandpass', 1900, 0.7); tone(musicBus, 'triangle', 190, t, 0.06, 0.1); }
-    else if (D === 'H') noise(musicBus, t, 0.035, 0.1, 'highpass', 7000);
+    if (D === 'K') tone(musicBus, 'sine', 120, t, 0.12, 0.3, { to: 50, slide: 0.1 });
+    else if (D === 'S') noise(musicBus, t, 0.07, 0.05, 'highpass', 5000);
+    else if (D === 'H') noise(musicBus, t, 0.03, 0.025, 'highpass', 8000);
   }
 
   function tick() {
@@ -203,8 +205,8 @@
     const sd = 60 / j.bpm, t0 = A.ctx.currentTime + 0.02;
     ev.forEach((e, i) => {
       if (!e) return;
-      tone(sfxBus, pulse25, freq(e.n), t0 + i * sd, e.len * sd * 0.95, 0.12);
-      tone(sfxBus, 'triangle', freq(e.n) / 2, t0 + i * sd, e.len * sd * 0.95, 0.12);
+      tone(sfxBus, 'sine', freq(e.n), t0 + i * sd, e.len * sd * 0.95, 0.16, { r: 0.15 });
+      tone(sfxBus, 'triangle', freq(e.n) * 2, t0 + i * sd, Math.min(0.2, e.len * sd * 0.6), 0.03);
     });
     const total = toks.length * sd;
     musicBus.gain.cancelScheduledValues(t0);
@@ -219,8 +221,8 @@
     if (!A.ctx || A.mode === 'off' || A.ctx.state !== 'running') return;
     const t = A.ctx.currentTime + 0.005, b = sfxBus;
     switch (name) {
-      case 'flip': noise(b, t, 0.05, 0.12, 'highpass', 3000); tone(b, pulse12, 700, t, 0.07, 0.06, { to: 1100 }); break;
-      case 'nope': tone(b, 'square', 180, t, 0.09, 0.06, { lp: 900 }); break;
+      case 'flip': noise(b, t, 0.08, 0.05, 'bandpass', 1400, 0.8); tone(b, 'sine', 520, t, 0.1, 0.08, { to: 780 }); break;
+      case 'nope': tone(b, 'sine', 220, t, 0.12, 0.08, { to: 180 }); break;
       case 'turn': tone(b, pulse25, 523, t, 0.06, 0.07); tone(b, pulse25, 784, t + 0.07, 0.08, 0.07); break;
       case 'menu': tone(b, pulse25, 880, t, 0.04, 0.07); break;
       case 'select': tone(b, pulse25, 660, t, 0.05, 0.08); tone(b, pulse25, 990, t + 0.05, 0.08, 0.08); break;
