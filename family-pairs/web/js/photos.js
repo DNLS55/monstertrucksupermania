@@ -41,8 +41,9 @@
   P.load = async function () {
     if (!subtle()) return;
     try {
-      const r = await fetch('photos.enc', { cache: 'no-store' });
-      if (!r.ok) return;
+      let r = await fetch('photos.enc', { cache: 'no-store' }).catch(() => null);
+      if (!r || !r.ok) r = await fetch('photos.json', { cache: 'no-store' }).catch(() => null); // web copy
+      if (!r || !r.ok) return;
       P.file = await r.json();
       P.state = 'locked';
       const saved = localStorage.getItem(KEY);
