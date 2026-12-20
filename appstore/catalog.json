@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T14:23:57Z",
+  "updated": "2026-12-20T14:32:52Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -65,12 +65,12 @@
       "summary": "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Every card is a member of the family or a friend with their name, so Lucas learns who is who. Up to 18 pairs on a 6 × 6 grid. One remote is enough.",
       "banner": "art/th.family.familypairs.png",
       "apk": "apks/th.family.familypairs.apk",
-      "versionCode": 32,
-      "versionName": "1.0.32",
-      "sha256": "cbc69072be66bfb2de6363c2de2f940e05fe69a42ca337a5c3d5b0f3dd5452c7",
+      "versionCode": 33,
+      "versionName": "1.0.33",
+      "sha256": "a86df550fb29126d38af22ba5e156e4a6798e79ec4d7f90a67c074c9bbaee000",
       "size": 2164677,
-      "changes": "34 real photos: the family plus 20 friends. Every game shows the family first. Same family code as before.",
-      "source": "8580ead468fb2f542a41648afd30170036810d0350cff65acf54a1ff309bd50a",
+      "changes": "Asks for the family code at start, so the real photos switch on straight away.",
+      "source": "3c5b700caae14cb92e125f7986cd1cfbd6d39f6cacf9b7533d54869f96216b14",
       "published": "2026-12-20"
     }
   ],
