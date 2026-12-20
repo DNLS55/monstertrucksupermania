@@ -8,6 +8,7 @@ import { store } from './platform.js';
 
 const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 const VERSION = 1;
+const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 // ---------- detection (lazy: the 14 MB engine is only loaded when a photo has not been seen before)
 let engine = null;
@@ -15,7 +16,11 @@ function landmarker() {
   if (!engine) engine = (async () => {
     const base = new URL('../vendor/mediapipe/', import.meta.url).href;
     const { FaceLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs');
-    const model = new Uint8Array(await (await fetch(base + 'face_landmarker.task')).arrayBuffer());
+    // the model ships with the TV and Mac apps; where a web host cannot serve it, it comes from Google's public model store
+    let res = await fetch(base + 'face_landmarker.task').catch(() => null);
+    if (!res || !res.ok) res = await fetch(MODEL_URL);
+    if (!res.ok) throw new Error('face model ' + res.status);
+    const model = new Uint8Array(await res.arrayBuffer());
     return FaceLandmarker.createFromOptions(
       { wasmLoaderPath: base + 'vision_wasm_internal.js', wasmBinaryPath: base + 'vision_wasm_internal.wasm' },
       { baseOptions: { modelAssetBuffer: model, delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 1, minFaceDetectionConfidence: 0.4 });
