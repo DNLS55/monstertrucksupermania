@@ -78,6 +78,7 @@ public class DocumentTests
         // Through a file, in UTF-8: some Windows builds of pdftotext write nothing to stdout for -bbox.
         string txt = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
         ProcessRunner.Run(exe, new[] { "-enc", "UTF-8" }.Concat(extra).Concat(new[] { pdf, txt }));
+        if (!File.Exists(txt)) return ""; // an option this build does not have (xpdf's pdftotext has no -bbox)
         try { return File.ReadAllText(txt, Encoding.UTF8); } finally { File.Delete(txt); }
     }
 
@@ -105,14 +106,29 @@ public class DocumentTests
         Assert.Contains("Grüße", text); // text beyond Latin-1 survives: the font maps every code to Unicode
         Assert.Contains("€12.50", text);
         // Positions: FitPhoto page is 595.3 × 841.9 pt for a 1240 × 1754 picture; INVOICE spans x 10%–40%, y 10%–15%.
+        // Checked with PdfPig everywhere: the word starts and ends where the picture shows it, on the right line.
+        using (var doc = UglyToad.PdfPig.PdfDocument.Open(output))
+        {
+            var letters = doc.GetPage(1).Letters;
+            int at = string.Concat(letters.Select(l => l.Value)).IndexOf("INVOICE", StringComparison.Ordinal);
+            Assert.True(at >= 0);
+            double startX = letters[at].StartBaseLine.X, endX = letters[at + 6].EndBaseLine.X, baseY = letters[at].StartBaseLine.Y;
+            Assert.InRange(startX, 0.10 * 595.3 - 3, 0.10 * 595.3 + 3);
+            Assert.InRange(endX, 0.40 * 595.3 - 6, 0.40 * 595.3 + 6);
+            Assert.InRange(baseY, (1 - 0.15) * 841.9 - 2, (1 - 0.10) * 841.9); // PDF y runs upwards
+        }
+        // And with poppler's word boxes where that pdftotext is installed (Linux).
         string bbox = PdfToText(output, "-bbox");
-        var m = Regex.Match(bbox, @"xMin=""([\d.]+)"" yMin=""([\d.]+)"" xMax=""([\d.]+)"" yMax=""([\d.]+)"">INVOICE<");
-        Assert.True(m.Success, bbox);
-        double v(int i) => double.Parse(m.Groups[i].Value, CultureInfo.InvariantCulture);
-        Assert.InRange(v(1), 0.10 * 595.3 - 3, 0.10 * 595.3 + 3);
-        Assert.InRange(v(3), 0.40 * 595.3 - 6, 0.40 * 595.3 + 6);
-        Assert.InRange(v(2), 0.10 * 841.9 - 8, 0.15 * 841.9);
-        Assert.InRange(v(4), 0.10 * 841.9, 0.15 * 841.9 + 8);
+        if (bbox.Contains("<word"))
+        {
+            var m = Regex.Match(bbox, @"xMin=""([\d.]+)"" yMin=""([\d.]+)"" xMax=""([\d.]+)"" yMax=""([\d.]+)"">INVOICE<");
+            Assert.True(m.Success, bbox);
+            double v(int i) => double.Parse(m.Groups[i].Value, CultureInfo.InvariantCulture);
+            Assert.InRange(v(1), 0.10 * 595.3 - 3, 0.10 * 595.3 + 3);
+            Assert.InRange(v(3), 0.40 * 595.3 - 6, 0.40 * 595.3 + 6);
+            Assert.InRange(v(2), 0.10 * 841.9 - 8, 0.15 * 841.9);
+            Assert.InRange(v(4), 0.10 * 841.9, 0.15 * 841.9 + 8);
+        }
         Assert.Equal(1, r.Written[0].Info.OcrPages);
         Assert.Contains("INVOICE", r.Written[0].Info.Text);
         PdfCheck.AssertValid(File.ReadAllBytes(output), 1);
