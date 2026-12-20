@@ -3,7 +3,7 @@
 # Then commit and push appstore/ — the TVs see the update the next time Family Apps checks.
 #   appstore/tools/build-all.sh                 only apps that changed
 #   FORCE=1 appstore/tools/build-all.sh         rebuild everything
-#   KART_CHANGES="New course" HORROR_CHANGES="..." STORE_CHANGES="..." appstore/tools/build-all.sh   text for "What is new"
+#   KART_CHANGES="New course" HORROR_CHANGES="..." JUNK_CHANGES="..." STORE_CHANGES="..." appstore/tools/build-all.sh   text for "What is new"
 # Needs ANDROID_HOME (Android SDK with build-tools and platform 35) and JDK 17+.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -37,6 +37,10 @@ build th.family.bangkokkart "$ROOT/bangkok-kart/android/build-apk.sh" BangkokKar
 build th.family.nightresidents "$ROOT/night-residents/android/build-apk.sh" NightResidents.apk \
   "Survival horror in Manila’s grand old hotel on a typhoon night. Fixed cameras, scarce ammunition, locked doors, and a Night Manager who will not stop. Best with a PS5 or other controller." \
   "${HORROR_CHANGES:-}" "$ROOT/night-residents/web" "$ROOT/night-residents/android"
+
+build th.family.junkyarddrop "$ROOT/junkyard-drop/android/build-apk.sh" JunkyardDrop.apk \
+  "Old-school falling-crate puzzle: stack the crates to fill whole rows, and a monster truck flattens them. 1 player, or 2 players head to head (remote plus a gamepad)." \
+  "${JUNK_CHANGES:-}" "$ROOT/junkyard-drop/web" "$ROOT/junkyard-drop/android/app/src/main" "$ROOT/junkyard-drop/android/build-apk.sh"
 
 build th.family.appstore "$ROOT/appstore/android/build-apk.sh" FamilyApps.apk \
   "This app: installs and updates the family's games on the TV." \

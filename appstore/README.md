@@ -1,7 +1,7 @@
 # Family Apps – the family app store for the TV
 
-Family Apps is a small app store for Google TV / Android TV. It lists the family’s own games (Bangkok Kart and
-whatever comes next), installs them and keeps them up to date, and shows everything else on the TV with a
+Family Apps is a small app store for Google TV / Android TV. It lists the family’s own games (Bangkok Kart, Night Residents,
+Junkyard Drop and whatever comes next), installs them and keeps them up to date, and shows everything else on the TV with a
 shortcut to its Google Play page.
 
 ## One-time setup (from a Mac)

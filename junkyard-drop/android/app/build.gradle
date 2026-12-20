@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game itself lives in ../../web; it is copied into the APK's assets/web folder.
+def webAssets = layout.buildDirectory.dir('generated/webassets')
+def copyWebAssets = tasks.register('copyWebAssets', Sync) {
+    from(rootProject.file('../web'))
+    into(webAssets.map { it.dir('web') })
+}
+
+def keystore = System.getenv('JD_KEYSTORE_FILE')
+
+android {
+    namespace 'io.github.dnls55.junkyarddrop'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.dnls55.junkyarddrop'
+        minSdk 24
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('JD_VERSION_CODE') ?: '1')
+        versionName System.getenv('JD_VERSION_NAME') ?: '1.0'
+    }
+
+    signingConfigs {
+        if (keystore) {
+            upload {
+                storeFile file(keystore)
+                storePassword System.getenv('JD_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('JD_KEY_ALIAS')
+                keyPassword System.getenv('JD_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.upload
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += [webAssets.get().asFile]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError true
+        disable 'ExpiredTargetSdkVersion', 'OldTargetApi', 'GradleDependency', 'AndroidGradlePluginVersion'
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyWebAssets }
+tasks.configureEach { t ->
+    if (t.name != 'copyWebAssets' && (t.name.contains('Assets') || t.name.startsWith('lint'))) t.dependsOn copyWebAssets
+}
