@@ -52,13 +52,13 @@ await shot('01-title');
 check((await state()).screen === 'Title', 'title screen shows');
 
 // options cycle
-await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight'); await press('ArrowRight');
-check(await page.evaluate(() => window.JD.debug.settings.level) === 2, 'level option changes to 2');
-await press('ArrowLeft'); await press('ArrowLeft');
+await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight');
+check(await page.evaluate(() => window.JD.debug.settings.up) === 'slam', 'up-button option changes to slam');
+await press('ArrowRight');
 await press('ArrowUp'); await press('ArrowUp');
 
 // help and scores
-for (let i = 0; i < 7; i++) await press('ArrowDown');
+for (let i = 0; i < 6; i++) await press('ArrowDown');
 await press('Enter'); await wait(400); await shot('02-help');
 check((await state()).screen === 'Help', 'help screen opens');
 await press('Enter'); await wait(200);
@@ -68,12 +68,17 @@ await press('Enter'); await wait(200);
 await press('ArrowDown'); // back to "1 PLAYER" (wraps from HIGH SCORES +2)
 await page.evaluate(() => { window.JD.debug.screens.Title.sel = 0; });
 
-// 1 player
+// 1 player: driver select (Lucas -> Vanessa -> Daniel), Daniel's level up to 2
+await press('Enter'); await wait(300);
+check((await state()).screen === 'Pick', '1 PLAYER opens the driver select');
+await press('ArrowRight'); await press('ArrowRight'); await press('ArrowUp'); await press('ArrowUp');
+await wait(600); await shot('04a-driver-select');
+check(await page.evaluate(() => window.JD.debug.stats.daniel.level) === 2, "Daniel's own start level is 2");
 await press('Enter');
 await wait(1500); await shot('04-countdown');
 await wait(2200);
 let s = await state();
-check(s.screen === 'Play' && s.phase === 'run', '1-player game running');
+check(s.screen === 'Play' && s.phase === 'run' && s.players[0].level === 2, '1-player game running at level 2 for Daniel');
 for (let i = 0; i < 4; i++) { await press('ArrowLeft'); }
 await press('ArrowUp'); await press('Space');
 await wait(300);
@@ -105,20 +110,41 @@ await press('Enter'); await wait(200);
 await page.evaluate(() => { const p = window.JD.debug.app.players[0]; p.score = 999999; p.die(); });
 await wait(1800); await shot('08-game-over');
 check((await state()).phase === 'over', 'game over phase');
+await press('Enter'); await wait(400); await shot('09-new-high-score');
+check((await state()).screen === 'Scores', 'named driver skips name entry and sees the table');
+let top = await page.evaluate(() => JSON.parse(localStorage.getItem('jd.scores'))[0]);
+check(top.score === 999999 && top.name === 'DANIEL', 'score stored under DANIEL (' + top.name + ')');
+check(await page.evaluate(() => JSON.parse(localStorage.getItem('jd.drivers')).daniel.best) === 999999, "Daniel's best score saved");
+await press('Enter'); await wait(300);
+
+// a guest still types their initials
+await page.evaluate(() => { window.JD.debug.screens.Title.sel = 0; });
+await press('Enter'); await wait(200);
+await page.evaluate(() => { window.JD.debug.screens.Pick.sel = 3; });
+await press('Enter'); await wait(3800);
+await page.evaluate(() => { const p = window.JD.debug.app.players[0]; p.score = 888888; p.die(); });
+await wait(1800);
 await press('Enter'); await wait(400);
-check((await state()).screen === 'Initials', 'name entry for a high score');
+check((await state()).screen === 'Initials', 'guest gets name entry for a high score');
 await press('ArrowUp'); await press('ArrowUp'); await press('Enter'); await press('Enter'); await press('Enter');
-await wait(400); await shot('09-new-high-score');
-check((await state()).screen === 'Scores', 'score saved and table shown');
-check(await page.evaluate(() => JSON.parse(localStorage.getItem('jd.scores'))[0].score) === 999999, 'score stored in local storage');
+await wait(400);
+top = await page.evaluate(() => JSON.parse(localStorage.getItem('jd.scores'))[1]);
+check(top.score === 888888 && top.who === 'guest1', 'guest score saved with initials (' + top.name + ')');
 await press('Enter'); await wait(300);
 
 // 2 players: keyboard arrows (kb1) and WASD (kb2)
 await page.evaluate(() => { window.JD.debug.screens.Title.sel = 1; });
 await press('Enter'); await wait(300);
 await press('Enter'); await press('KeyF'); await wait(200);
-await press('ArrowRight'); await press('KeyD'); await press('KeyD'); await press('KeyD');
-await shot('10-join');
+let duo = await page.evaluate(() => window.JD.debug.screens.Join.slots.map((x) => x.driver));
+check(duo[0] === 'lucas' && duo[1] === 'vanessa', 'players join as Lucas and Vanessa (' + duo + ')');
+await press('KeyD'); // Vanessa -> Daniel (level 2 from his own record)
+await press('ArrowRight'); await press('ArrowRight'); await press('ArrowLeft'); // Lucas -> Vanessa -> Guest 1 (skips Daniel) -> Vanessa
+await press('ArrowLeft'); // Vanessa -> Lucas
+await press('ArrowUp'); await press('KeyW');
+await wait(300); await shot('10-join');
+duo = await page.evaluate(() => window.JD.debug.screens.Join.slots.map((x) => x.driver));
+check(duo[0] === 'lucas' && duo[1] === 'daniel', 'drivers change and never clash (' + duo + ')');
 await press('Enter'); await press('KeyF');
 await wait(3800);
 s = await state();
@@ -141,7 +167,13 @@ const junk = await page.evaluate(() => window.JD.debug.app.players[1].pendingJun
 check(junk > 0, 'double crush sends junk to player 2');
 await page.evaluate(() => window.JD.debug.app.players[1].die());
 await wait(1200); await shot('12-round-won');
-check(await page.evaluate(() => window.JD.debug.app.wins[0]) === 1, 'player 1 wins the round');
+check(await page.evaluate(() => window.JD.debug.app.wins[0]) === 1, 'Lucas wins the round');
+await page.waitForFunction(() => window.JD.debug.app.phase === 'run', null, { timeout: 15000 });
+await page.evaluate(() => window.JD.debug.app.players[1].die());
+await page.waitForFunction(() => window.JD.debug.app.phase === 'match', null, { timeout: 15000 });
+await wait(800); await shot('12b-match-won');
+const rec = await page.evaluate(() => ({ d: JSON.parse(localStorage.getItem('jd.drivers')), h: JSON.parse(localStorage.getItem('jd.h2h')) }));
+check(rec.d.lucas.trophies === 1 && rec.h['daniel|lucas'].lucas === 1, 'Lucas gets the trophy and a head-to-head win');
 
 // touch controls on a phone-sized screen
 const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
@@ -149,6 +181,8 @@ phone.on('pageerror', (e) => errors.push('phone pageerror: ' + e.message));
 await phone.goto(url);
 await phone.waitForTimeout(1500);
 await phone.touchscreen.tap(422, 164); // first menu row: 1 PLAYER
+await phone.waitForTimeout(400);
+await phone.touchscreen.tap(422, 315); // GO!
 await phone.waitForTimeout(4200);
 const ph = await phone.evaluate(() => ({ screen: window.JD.debug.screen === window.JD.debug.screens.Play, touch: window.JD.debug.app.touchUI }));
 check(ph.screen && ph.touch, 'tapping 1 PLAYER starts a touch game');

@@ -10,6 +10,10 @@ full row. Crush four rows at once for a **MONSTER CRUSH**.
   three-letter name entry.
 - **2 players:** side-by-side duel, best of three rounds. Crushing two or more rows dumps junk rows on
   your rival. Each player picks their own start level, so a parent can play a child on fair terms.
+- **Drivers:** before each game, pick Lucas, Vanessa, Daniel, Guest 1 or Guest 2. Each driver keeps
+  their own start level, best score and trophy count on the TV, and 2-player games keep a head-to-head
+  tally (for example “Lucas 3 – 1 Daniel”). Named drivers’ high scores are saved under their name;
+  guests type their initials.
 - Original 8-bit chiptune music and sound effects, synthesised live (no audio files).
 - Retro pixel art, all drawn by the code: night-time junkyard, crate sprites, the monster truck.
 - Works with the **TV remote alone** (D-pad and OK), with Bluetooth **gamepads**, with a keyboard, and
