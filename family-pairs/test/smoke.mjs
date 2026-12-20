@@ -18,7 +18,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 let serveEnc = false;
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (u === '/photos.enc' && encFile && serveEnc) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(fs.readFileSync(encFile)); }
+  if (u === '/photos.enc') { if (!(encFile && serveEnc)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' }); return res.end(fs.readFileSync(encFile)); }
   const p = path.join(webRoot, u === '/' ? 'index.html' : u);
   if (!p.startsWith(webRoot) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' });
@@ -135,13 +135,12 @@ if (encFile) {
   serveEnc = true;
   await page.reload(); await wait(1500);
   check(await page.evaluate(() => window.JD.Photos.state) === 'locked', 'photos file found and locked');
-  await page.evaluate(() => { window.JD.debug.screens.Title.sel = 5; });
-  await press('Enter'); await wait(200);
+  check((await state()).screen === 'Unlock', 'the code screen opens by itself at start');
   for (const ch of 'TESTTESTTESX') await page.evaluate((c) => window.JD.debug.screens.Unlock.press(c), ch);
-  await page.evaluate(() => window.JD.debug.screens.Unlock.tryCode()); await wait(2500);
+  await wait(2500);
   check(await page.evaluate(() => window.JD.Photos.state) === 'locked', 'a wrong code is refused');
   await shot('10-code');
-  await page.evaluate(() => { const u = window.JD.debug.screens.Unlock; u.code = ''; for (const c of 'TESTTESTTEST') u.press(c); return u.tryCode(); });
+  await page.evaluate(() => { const u = window.JD.debug.screens.Unlock; u.code = ''; for (const c of 'TESTTESTTEST') u.press(c); });
   await wait(2500);
   check(await page.evaluate(() => window.JD.Photos.state === 'on' && !!window.JD.Photos.imgs.lucas), 'the right code shows the photos');
   await page.reload(); await wait(2500);

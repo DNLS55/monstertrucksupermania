@@ -559,14 +559,15 @@
       if (this.busy) return;
       if (kv === '⌫' || kv === 'DEL') { this.code = this.code.slice(0, -1); A.sfx('back'); return; }
       if (kv === 'OK') { this.tryCode(); return; }
-      if (this.code.length < 16) { this.code += kv; A.sfx('letter'); }
+      if (this.code.length < 12) { this.code += kv; A.sfx('letter'); }
+      if (this.code.length === 12) this.tryCode();
     },
     async tryCode() {
       if (PH.state !== 'locked') { go(Title); return; }
       this.busy = true; this.msg = 'Checking…';
       const ok = await PH.unlock(this.code);
       this.busy = false;
-      if (ok) { A.jingle('family'); this.msg = 'Photos on!'; setTimeout(() => go(Title), 1200); } else { A.jingle('miss'); this.msg = 'That code is not right – try again'; }
+      if (ok) { A.jingle('family'); this.msg = 'Photos on!'; setTimeout(() => go(Title), 1200); } else { A.jingle('miss'); this.msg = 'That code is not right – try again'; this.code = ''; }
     },
     input(src, a, down) {
       if (!down || this.busy) return;
@@ -601,7 +602,7 @@
         T('X hides them on this TV (the code brings them back) · any other button goes back', W / 2, 470, { size: 28, color: C.soft, align: 'center' });
         return;
       }
-      T('Enter the family code once to show the real photos on this TV.', W / 2, 250, { size: 34, color: C.soft, align: 'center' });
+      T('The real family photos are ready. Type the 12-character family code once and this TV remembers it.', W / 2, 250, { size: 34, color: C.soft, align: 'center' });
       L.fillRR(ctx, W / 2 - 420, 300, 840, 110, 55, C.card, 0.1);
       const shown = this.code.replace(/(.{4})(?=.)/g, '$1 ');
       T(shown + (pulse(screenT, 50) > 0.5 ? '|' : ' '), W / 2, 374, { size: 56, weight: 600, align: 'center' });
@@ -691,6 +692,7 @@
 
   go(Title);
   if (I.native) A.unlock();
-  PH.load();
+  // A version with photos that this TV cannot open yet: ask for the code straight away.
+  PH.load().then(() => { if (PH.state === 'locked' && screen === Title) go(Unlock); });
   requestAnimationFrame(loop);
 })(window.JD = window.JD || {});
