@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-19T17:02:48Z",
+  "updated": "2026-12-20T19:45:50Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -9,13 +9,13 @@
       "summary": "Kart racing round ten real Bangkok circuits with the family as 3D drivers: Lumpini, Siam, Chatuchak, Sukhumvit, Silom, Silom–Sathorn, Yaowarat, Charoen Krung, the Grand Palace and Ratchadamnoen. Up to 4 players.",
       "banner": "art/th.family.bangkokkart.png",
       "apk": "apks/th.family.bangkokkart.apk",
-      "versionCode": 24,
-      "versionName": "3.0.24",
-      "sha256": "626952adb54831715ed41b2627695ffbe0c505cc6662a97ab892b1ec6781e5c0",
-      "size": 12366883,
-      "changes": "Grand Prix cups with points and a champion podium. Live F1-style standings on the right. Photo tags above every kart so you can see who is who. New race intros with real photos of each Bangkok location.",
-      "source": "844cc10289a0605ef1d226e2d2adb8f001a6d1e04e7777ed7d67e593bc56d160",
-      "published": "2026-12-19"
+      "versionCode": 26,
+      "versionName": "3.0.26",
+      "sha256": "04169ea4561fd07b0e2499c7652857e26520779159e5a29892f35f03ed65112c",
+      "size": 20166351,
+      "changes": "Family photos become real 3D heads (face, hair, ears) – in the race, on the driver selection screen and on the podium. Real Bangkok colours: blue and yellow tuk-tuk, yellow and green taxi, red songthaew, motorbike taxi with orange vest. Your colour flies on a pennant.",
+      "source": "1a756b6c648f785ac863bedf1657670c29569c8bac029b09e7a750102194f6d0",
+      "published": "2026-12-20"
     },
     {
       "id": "th.family.appstore",
