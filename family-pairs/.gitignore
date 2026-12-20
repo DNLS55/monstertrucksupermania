@@ -1,0 +1,5 @@
+android/build-family/
+test-output/
+photos-src/
+*.jks
+*.keystore

@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T12:47:27Z",
+  "updated": "2026-12-20T13:12:04Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -57,6 +57,20 @@
       "size": 153469,
       "changes": "Driver select: Lucas, Vanessa, Daniel, Guest 1 and Guest 2 – each with their own level, best score, trophies and head-to-head record.",
       "source": "8d23c38d4ce6378ed86af33f6b3189d18a5269cfd2c0210533533d25ff44eab5",
+      "published": "2026-12-20"
+    },
+    {
+      "id": "th.family.familypairs",
+      "name": "Family Pairs",
+      "summary": "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Most cards are the family and friends with their names, so Lucas learns who is who. One remote is enough.",
+      "banner": "art/th.family.familypairs.png",
+      "apk": "apks/th.family.familypairs.apk",
+      "versionCode": 29,
+      "versionName": "1.0.29",
+      "sha256": "868e4037f17c6a13c884918cf9bf2140a71178740c7d0ce705c2165811159feb",
+      "size": 112580,
+      "changes": "New: memory game with the family and friends, 1–4 players.",
+      "source": "fa3b9ea98e5ef66d4176f275f53b4a713cef14656b62c8e56bd10c07305fcbdd",
       "published": "2026-12-20"
     }
   ],
