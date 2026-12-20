@@ -1,3 +1,4 @@
 # package	versionCode	versionName	sha256	apk	name   (made by tools/publish.py from catalog.json)
 th.family.bangkokkart	24	3.0.24	626952adb54831715ed41b2627695ffbe0c505cc6662a97ab892b1ec6781e5c0	apks/th.family.bangkokkart.apk	Bangkok Kart
 th.family.appstore	15	1.0.15	8a2b2541e6530408c7f0a281f1724f56908736974b64b987f850fde2e093a361	apks/th.family.appstore.apk	Family Apps
+th.family.nightresidents	25	1.0.25	7f387da326b05e71a9dc3a52fe6456e2782d4fa4cf00466f34e03cae053650cb	apks/th.family.nightresidents.apk	Night Residents

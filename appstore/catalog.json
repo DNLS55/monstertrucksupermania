@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-19T17:02:48Z",
+  "updated": "2026-12-20T06:21:44Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -30,6 +30,20 @@
       "changes": "First version.",
       "source": "7ebbb5640ed686c249730ba591de5b4dd23323631e76095fb7e8cd3a79c692a8",
       "published": "2026-12-19"
+    },
+    {
+      "id": "th.family.nightresidents",
+      "name": "Night Residents",
+      "summary": "Survival horror in Manila’s grand old hotel on a typhoon night. Fixed cameras, scarce ammunition, locked doors, and a Night Manager who will not stop. Best with a PS5 or other controller.",
+      "banner": "art/th.family.nightresidents.png",
+      "apk": "apks/th.family.nightresidents.apk",
+      "versionCode": 25,
+      "versionName": "1.0.25",
+      "sha256": "7f387da326b05e71a9dc3a52fe6456e2782d4fa4cf00466f34e03cae053650cb",
+      "size": 2578348,
+      "changes": "First version.",
+      "source": "454ba1a99b0e818c4e2316baf89626c8273614a4a49c2db978544ba5b058c72a",
+      "published": "2026-12-20"
     }
   ],
   "play": []
