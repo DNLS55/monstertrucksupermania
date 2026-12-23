@@ -28,6 +28,14 @@ const FNAME = F.name;
 const K = F.games ? window.KRAKE : null;                      // Krake: games instead of lessons
 const SOLO = F.solo ? window.PROFILES.find((p) => p.id === F.solo) : null;
 
+/* ages come from a private file on the TV ({"lucas":{"born":"YYYY-MM-DD"}}), never from the app itself */
+let FAMILY = {}; try { FAMILY = JSON.parse((TV && TV.family && TV.family()) || "{}") || {}; } catch (e) { FAMILY = {}; }
+const born = (p) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec((FAMILY[p.id] || {}).born || ""); return m ? m.slice(1).map(Number) : null; };
+const ageOf = (p) => { const b = born(p); if (!b) return null; const n = new Date(); return n.getFullYear() - b[0] - ((n.getMonth() + 1 < b[1] || (n.getMonth() + 1 === b[1] && n.getDate() < b[2])) ? 1 : 0); };
+const isBirthday = (p) => { const b = born(p), n = new Date(); return !!b && n.getMonth() + 1 === b[1] && n.getDate() === b[2]; };
+const BIRTHDAY = { de: (n) => `Alles Gute zum Geburtstag, ${n}!`, en: (n) => `Happy birthday, ${n}!`, th: (n) => `สุขสันต์วันเกิดนะ ${n}` };
+const hello = (p) => isBirthday(p) ? BIRTHDAY[L](p.name) : TT.hi(p.name);
+
 /* ---------- storage ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -342,13 +350,13 @@ function show(name) {
   panel().replaceChildren();
 }
 function focusFirst() { const b = panel().querySelector("button:not([disabled]),input"); if (b) b.focus(); }
-function cancelAll() { runTok++; stopSpeaking(); stopListening(); if (askCtl) { try { askCtl.abort(); } catch (e) { /* done */ } } mouth(false); setPhase("idle"); }
+function cancelAll() { delete document.body.dataset.course; runTok++; stopSpeaking(); stopListening(); if (askCtl) { try { askCtl.abort(); } catch (e) { /* done */ } } mouth(false); setPhase("idle"); }
 
 function goBack() {
   if ($("#overlay").hidden === false) { closeOverlay(); return true; }
   if (screen === "who" || (SOLO && screen === "home")) return false;
   cancelAll(); delete document.body.dataset.hide;
-  if (screen === "home") screenWho(); else if (screen === "play") screenGames(); else screenHome();
+  if (screen === "home") screenWho(); else if (screen === "play") screenGames(); else if (screen === "study") screenList(courseList); else if (screen === "list") screenCourse(); else screenHome();
   return true;
 }
 
@@ -361,7 +369,7 @@ function screenWho(silent) {
   for (const p of window.PROFILES) {
     row.append(h("button", { class: "person", type: "button", on: { click: () => enter(p) } },
       h("span", { class: "avatar", style: "background:" + p.colour, text: p.name[0] }),
-      h("span", { class: "pname", text: p.name })));
+      h("span", { class: "pname", text: p.name }), ageOf(p) == null ? null : h("span", { class: "page", text: ageOf(p) + " " + (L === "th" && p.kind === "adult" ? "ปี" : window.UI[L].years) })));
   }
   panel().append(h("h2", { class: "ask", text: window.UI[L].who }), row);
   focusFirst();
@@ -394,16 +402,16 @@ function screenHome(greet) {
   cancelAll(); show("home"); paintChrome();
   const r = rec(me), t = runTok;
   const canLearn = r.level !== "fluent";
-  bubble(TT.hi(me.name));
+  bubble(hello(me));
   const row = h("div", { class: "modes" });
   row.append(h("button", { class: "mode", type: "button", on: { click: () => screenChat() } }, h("span", { class: "mpic", text: "💬" }), h("span", { text: ui.chat })));
   if (K) row.append(h("button", { class: "mode", type: "button", on: { click: () => screenGames(true) } }, h("span", { class: "mpic", text: "🎲" }), h("span", { text: ui.games })));
-  else if (canLearn) row.append(h("button", { class: "mode", type: "button", on: { click: () => (r.level === "toddler" ? lessonChild() : lessonAdult()) } }, h("span", { class: "mpic", text: "📚" }), h("span", { text: ui.learn })));
+  else if (canLearn) row.append(h("button", { class: "mode", type: "button", on: { click: () => (r.level === "toddler" ? lessonChild() : L === "th" ? screenCourse() : lessonAdult()) } }, h("span", { class: "mpic", text: "📚" }), h("span", { text: ui.learn })));
   panel().append(row);
   panel().append(h("p", { class: "stat", text: canLearn ? K ? `⭐ ${r.stars} ${ui.stars}` : `⭐ ${r.stars} ${ui.stars}  ·  ${knownCount(me)} ${ui.known}` : ui.fluentNote }));
   if (!P.canAsk && P.kind === "tv" && !K) panel().append(h("p", { class: "stat soft", text: ui.brainNo }));
   focusFirst();
-  if (greet) say(t, TT.hi(me.name)).catch(() => {});
+  if (greet) say(t, hello(me)).catch(() => {});
 }
 
 /* ---------- chat ---------- */
@@ -419,7 +427,7 @@ function rules() {
   ];
   if (F.more) out.push(F.more);
   if (lv === "toddler") out.push(
-    `You are having a spoken conversation with a small child called ${me.name}, of kindergarten age. Sometimes a parent joins in.`,
+    `You are having a spoken conversation with a small child called ${me.name}, ${ageOf(me) == null ? "of kindergarten age" : "aged " + ageOf(me)}. Sometimes a parent joins in.`,
     `Reply only in ${F.langName}, whatever language the message is in.`,
     "Keep every reply very short: one or two short, simple sentences a small child understands. Be warm and playful.",
     "Often end with one easy question so the chat keeps going. Talk about things small children like: animals, colours, counting, family, food, games, stories.",
@@ -465,7 +473,7 @@ function screenChat() {
     h("button", { type: "submit", text: ui.send }));
   panel().append(heard, talk, label, form);
   if (!P.canListen) { talk.hidden = true; label.textContent = ui.noMic; }
-  bubble(TT.hi(me.name));
+  bubble(hello(me));
   focusFirst();
 }
 function paintTalk() {
@@ -682,6 +690,125 @@ async function lessonAdult() {
 const TTsup = (k) => window.TEACH[supportOf(me)][k];
 async function speakLine(text) { setPhase("speaking"); if (!cl.tts) mouth(true); try { await speakRaw(text); } finally { mouth(false); setPhase("idle"); } }
 
+/* ---------- the Thai course for grown-ups ---------- */
+const CT = {
+  de: { course: "Thai-Kurs", script: "Schrift und Töne", units: "Sprechen und Grammatik", review: "Wiederholen", daily: "Alltagssätze", due: "fällig", start: "Los →", hear: "Was hörst du?", sound: "Welcher Laut ist das?", cls: "Welche Klasse?", tone: "Welcher Ton?", read: "Lies: Was steht da?", mean: "Was bedeutet das?", say: "Wie sagt man das?", build: "Baue den Satz", begin: "am Anfang", end: "am Ende", silent: "stumm", pass: "Bestanden!", retry: "Ab 80 % gilt die Lektion als geschafft.", nothing: "Gerade ist nichts fällig. Mach eine neue Lektion!", again: "Noch einmal", ok: "Richtig!", no: "Richtig ist:", undo: "⌫ Zurücknehmen", speak: "Sprich nach", heard: "Verstanden" },
+  en: { course: "Thai course", script: "Script and tones", units: "Speaking and grammar", review: "Review", daily: "Everyday phrases", due: "due", start: "Start →", hear: "What do you hear?", sound: "Which sound is this?", cls: "Which class?", tone: "Which tone?", read: "Read it: what does it say?", mean: "What does it mean?", say: "How do you say this?", build: "Build the sentence", begin: "at the start", end: "at the end", silent: "silent", pass: "Passed!", retry: "80 % or more completes the lesson.", nothing: "Nothing is due right now. Try a new lesson!", again: "Once more", ok: "Correct!", no: "The answer is:", undo: "⌫ Undo", speak: "Repeat after me", heard: "Heard" }
+};
+const cl2 = () => supportOf(me) === "de" ? "de" : "en", ct = () => CT[cl2()], li2 = () => cl2() === "de" ? 0 : 1;
+let courseList = "script";
+/* sentences are filled in for the learner: name, and polite words for a man or a woman */
+function fillItem(x) {
+  if (x.kind !== "sentence") return x;
+  const nm = window.THAI.names[me.id] || [me.name, me.name];
+  const tok = thai(x.raw, me.g).replace("{n}", nm[0]).split("|");
+  return Object.assign({}, x, { tokens: tok, show: tok.join(""), say: tok.join(""), roman: thaiRoman(x.rawRoman, me.g).replace("{n}", nm[1]), de: x.de.replace("{n}", me.name), en: x.en.replace("{n}", me.name) });
+}
+const allThai = () => window.THAI.script.concat(window.THAI.units).flatMap((l) => l.i);
+const dueThai = () => { const r = rec(me), t = today(); return allThai().filter((x) => r.items[x.id] && r.items[x.id].d <= t).sort((x, y) => r.items[x.id].b - r.items[y.id].b); };
+function screenCourse() {
+  cancelAll(); show("course"); const c = ct();
+  const n = dueThai().length, card = (icon, text, go2) => h("button", { class: "mode small", type: "button", on: { click: go2 } }, h("span", { class: "mpic", text: icon }), h("span", { text }));
+  bubble(c.course);
+  panel().append(h("div", { class: "modes four" }, card("ก", c.script, () => screenList("script")), card("🗣️", c.units, () => screenList("units")), card("🔁", c.review, () => study(null)), card("💬", c.daily, () => lessonAdult())),
+    h("p", { class: "stat", text: `${n} ${c.due}  ·  ${knownCount(me)} ${ui.known}` }));
+  focusFirst();
+}
+function screenList(which) {
+  courseList = which; cancelAll(); show("list"); document.body.dataset.course = "1"; const r = rec(me); r.done = r.done || {};
+  const list = window.THAI[which], next = list.findIndex((l, i) => !((r.done[which + i] || 0) >= 80));
+  const btns = list.map((l, i) => { const best = r.done[which + i]; return h("button", { class: "les" + (best >= 80 ? " done" : ""), type: "button", on: { click: () => study(which, i) } }, h("span", { text: (i + 1) + ". " + l.t[li2()] }), h("small", { text: best == null ? "–" : (best >= 80 ? "✅ " : "") + best + " %" })); });
+  panel().append(h("h2", { class: "ask", text: ct()[which] }), h("div", { class: "lessons" }, btns)); (btns[next] || btns[0]).focus();
+}
+/* why a word has its tone, in words */
+function whyTone(it) {
+  const m = /^(.)(.*)$/.exec(it.why || ""); if (!m) return "";
+  const de = cl2() === "de", c = window.THAI.cls[m[1]][li2()], s = m[2];
+  const rest = !s ? (de ? "lebende Silbe, kein Tonzeichen" : "live syllable, no tone mark") : s[0] === "†" ? (de ? "tote Silbe" + (s[1] === "k" ? ", kurz" : s[1] === "l" ? ", lang" : "") : "dead syllable" + (s[1] === "k" ? ", short" : s[1] === "l" ? ", long" : "")) : (de ? "Tonzeichen " : "tone mark ") + s;
+  return c + " + " + rest;
+}
+const glossT = (it) => it[cl2()];
+function factsOf(it) {
+  const c = ct(), out = [];
+  if (it.kind === "letter") out.push(h("span", { class: it.cls, text: window.THAI.cls[it.cls][li2()] }), h("span", { text: c.begin + ": " + (it.sound === "–" ? c.silent : it.sound) }), it.end === "–" ? null : h("span", { text: c.end + ": " + it.end }));
+  if (it.kind === "vowel") out.push(h("span", { text: it.sound }));
+  if (it.kind === "tone") out.push(h("span", { text: window.THAI.tones[it.tone][li2()] }), h("span", { text: whyTone(it) }));
+  return h("div", { class: "facts" }, out);
+}
+const glyph = (it) => h("p", { class: "glyph" + (it.kind === "sentence" ? " sen" : [...it.show].length > 3 ? " word" : ""), lang: "th", text: it.show });
+async function study(which, idx) {
+  cancelAll(); show("study"); document.body.dataset.course = "1"; const t = runTok, c = ct(), r = rec(me); r.done = r.done || {};
+  const lesson = which ? window.THAI[which][idx] : null, all = allThai().map(fillItem), items = lesson ? lesson.i.map(fillItem) : dueThai().slice(0, 15).map(fillItem);
+  const btn = (text, cls) => h("button", { class: cls || "pill", type: "button", text });
+  const talk = async (text) => { setPhase("speaking"); try { await speakRaw(text); } finally { if (t === runTok) setPhase("idle"); } live(t); };
+  const wait = (bs) => go(t, waitClick(bs));
+  const same = (it) => all.filter((x) => x.kind === it.kind && x.id !== it.id);
+  const others = (it, key, n) => { const seen = new Set([key(it)]), out = []; const near = items.filter((x) => x.kind === it.kind && x.id !== it.id); for (const x of shuffle(near).concat(shuffle(same(it)))) { const k = key(x); if (!seen.has(k)) { seen.add(k); out.push(x); if (out.length === n) break; } } return out; };
+  try {
+    if (!items.length) { panel().append(h("div", { class: "lcard" }, h("p", { class: "gloss big", text: c.nothing }))); const b = btn(ui.back, "pill main"); panel().append(b); b.focus(); await wait([b]); screenCourse(); return; }
+    if (lesson) {
+      const b = btn(c.start, "pill main");
+      panel().append(h("div", { class: "lcard" }, h("span", { class: "tag", text: (idx + 1) + ". " + lesson.t[li2()] }), h("p", { class: "note-card", text: lesson.n[li2()] })), b); b.focus(); await wait([b]);
+      for (const [k, it] of items.entries()) {
+        const next = btn(ui.next + " →", "pill main"), again = btn("🔊 " + ui.hear), sp = P.canListen && it.kind !== "letter" && it.kind !== "vowel" ? btn("🎤 " + c.speak) : null, fb = h("p", { class: "fb" });
+        panel().replaceChildren(h("div", { class: "lcard" }, h("span", { class: "tag", text: (k + 1) + " / " + items.length }), glyph(it), h("p", { class: "roman", text: it.roman }), factsOf(it), h("p", { class: "gloss", text: glossT(it) })), fb, h("div", { class: "row" }, again, sp, next)); next.focus();
+        const line = it.kind === "vowel" ? it.say + " " + it.after : it.say;
+        let act = waitClick([next, again, sp].filter(Boolean)); talk(line).catch(() => {});
+        for (;;) {
+          const b2 = await go(t, act); if (b2 === next) break;
+          act = waitClick([next, again, sp].filter(Boolean));
+          if (b2 === again) talk(line).catch(() => {});
+          else { fb.textContent = "🎤 …"; setPhase("listening"); const heard = await go(t, listenOnce(7000, (p) => { fb.textContent = "🎤 " + p; })); setPhase("idle"); fb.textContent = !heard ? "🔇 " + ui.silence : (closeness(heard, it.say) >= .6 ? "✅ " : "🔁 ") + c.heard + ": " + heard; }
+        }
+        stopSpeaking(); stopListening(); setPhase("idle");
+      }
+    }
+    /* questions: every item once, wrong ones come back at the end */
+    let right = 0; const queue = shuffle(items).map((it) => ({ it, first: true }));
+    const total = queue.length; let nr = 0;
+    while (queue.length) {
+      const { it, first } = queue.shift(); if (first) nr++;
+      const kinds = { letter: ["hear", "sound", "cls"], vowel: ["hear", "sound"], tone: ["tone", "read"], word: ["read", "hearw"], sentence: ["build", "mean", "hearw"] }[it.kind];
+      const q = pick(kinds), tag = h("span", { class: "tag", text: nr + " / " + total + (first ? "" : " · " + c.again) }), fb = h("p", { class: "fb" }); let ok = false;
+      if (q === "build") {
+        const base = it.tokens, tiles = shuffle(base.map((x, i) => ({ x, i }))), built = h("p", { class: "built", lang: "th" }), undo = btn(c.undo), seq = [];
+        const bs = tiles.map((o) => h("button", { class: "tile", type: "button", lang: "th", text: o.x }));
+        panel().replaceChildren(h("div", { class: "lcard" }, tag, h("p", { class: "gloss", text: c.build }), h("p", { class: "gloss big", text: glossT(it) }), built), h("div", { class: "tiles" }, bs), undo, fb); bs[0].focus();
+        const paint = () => { built.textContent = seq.map((i) => tiles[i].x).join(" "); bs.forEach((b, i) => { b.disabled = seq.includes(i); }); };
+        while (seq.length < base.length) { const b = await wait([...bs.filter((x) => !x.disabled), undo]); if (b === undo) seq.pop(); else seq.push(bs.indexOf(b)); paint(); const f = bs.find((x) => !x.disabled); if (f && b !== undo) f.focus(); }
+        ok = seq.map((i) => tiles[i].x).join("|") === base.join("|"); undo.disabled = true;
+      } else {
+        const thb = (x) => [h("span", { class: "th", lang: "th", text: x.show })], gl = (x) => [h("span", { class: "otext", text: glossT(x) })];
+        const snd = (x) => x.sound === "–" ? c.silent : x.sound;
+        const def = {
+          hear: [c.hear, (x) => x.show, thb, false], hearw: [c.hear, (x) => glossT(x), gl, false], sound: [c.sound, snd, (x) => [h("span", { class: "otext", text: snd(x) })], true],
+          read: [c.read, (x) => glossT(x), (x) => [h("span", { class: "otext", text: glossT(x) })], true], mean: [c.mean, (x) => glossT(x), gl, true]
+        }[q];
+        let opts, title, key, draw, shown;
+        if (q === "cls") { title = c.cls; shown = true; opts = ["M", "H", "L"].map((k) => ({ k, id: k === it.cls ? it.id : k })); draw = (o) => [h("span", { class: "otext", text: window.THAI.cls[o.k][li2()] })]; }
+        else if (q === "tone") { title = c.tone; shown = true; opts = Object.keys(window.THAI.tones).map((k) => ({ k, id: k === it.tone ? it.id : k })); draw = (o) => [h("span", { class: "otext", text: window.THAI.tones[o.k][li2()] })]; }
+        else { [title, key, draw, shown] = def; opts = shuffle([it, ...others(it, key, 3)]); }
+        const bs = opts.map((o) => h("button", { class: "opt", type: "button", "data-id": o.id }, draw(o))), again = shown ? null : btn("🔊 " + ui.hear);
+        panel().replaceChildren(h("div", { class: "lcard q" }, tag, h("p", { class: "gloss", text: title }), shown ? glyph(it) : h("p", { class: "glyph", text: "🔊" })), h("div", { class: "opts grid" }, bs), h("div", { class: "row" }, again), fb); bs[0].focus();
+        if (!shown) talk(it.say).catch(() => {});
+        let b; for (;;) { b = await wait([...bs, again].filter(Boolean)); if (b !== again) break; talk(it.say).catch(() => {}); }
+        ok = b.dataset.id === it.id; bs.forEach((x) => { x.disabled = true; if (x.dataset.id === it.id) x.classList.add("yes"); }); if (!ok) b.classList.add("no"); again?.remove();
+      }
+      if (first) { grade(me, it.id, ok); if (ok) { right++; stars(1); } }
+      if (!ok) queue.push({ it, first: false });
+      const next = btn(ui.next + " →", "pill main");
+      panel().querySelector(".tiles")?.remove(); panel().querySelectorAll(":scope > .pill").forEach((x) => x.remove());
+      fb.textContent = (ok ? "✅ " + c.ok : "❌ " + c.no) + "  " + it.show + "  ·  " + it.roman + "  ·  " + (it.kind === "tone" ? whyTone(it) : glossT(it));
+      panel().append(next); next.focus(); const n2 = waitClick([next]); talk(it.say).catch(() => {}); await go(t, n2); stopSpeaking();
+    }
+    const pct = Math.round(100 * right / total);
+    if (lesson) { r.done[which + idx] = Math.max(r.done[which + idx] || 0, pct); save(); }
+    const b = btn(ui.next + " →", "pill main");
+    panel().replaceChildren(h("div", { class: "big-pic", text: pct >= 80 ? "🌟" : "💪" }), h("p", { class: "caption", text: right + " / " + total + "  ·  " + pct + " %" }), h("p", { class: "stat", text: pct >= 80 ? c.pass : c.retry }), b); b.focus(); await wait([b]);
+    if (lesson) screenList(which); else screenCourse();
+  } catch (e) { if (!(e instanceof Stop)) throw e; }
+}
+
 /* ---------- how to use the remote ---------- */
 const REMOTE = `<svg viewBox="0 0 200 480" aria-hidden="true"><defs><linearGradient id="r-f" x1="0" y1="0" x2="0" y2="1"><stop offset=".9" stop-color="#1d1f23"/><stop offset="1" stop-color="#1d1f23" stop-opacity="0"/></linearGradient></defs>
   <path d="M2 28 q0 -26 26 -26 h144 q26 0 26 26 v452 h-196z" fill="url(#r-f)"/>
@@ -785,7 +912,7 @@ function start() {
   screenWho(true);
   if (P.kind === "tv" && !saved.guide) openGuide();
   bootPlatform().then(() => {
-    if (SOLO && screen === "home" && P.kind === "tv") { const t = runTok; say(t, TT.hi(me.name)).catch(() => {}); return; } if (screen === "who" && P.kind === "tv") { const t = runTok; say(t, TT.who).catch(() => {}); } });
+    if (SOLO && screen === "home" && P.kind === "tv") { const t = runTok; say(t, hello(me)).catch(() => {}); return; } if (screen === "who" && P.kind === "tv") { const t = runTok; say(t, TT.who).catch(() => {}); } });
 }
 start();
 })();

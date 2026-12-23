@@ -6,9 +6,9 @@ friend, out = sys.argv[1], pathlib.Path(sys.argv[2])
 read = lambda f: (web / f).read_text(encoding="utf8")
 page = read("template.html").replace("%%TITLE%%", friend).replace("%%SEARCH%%", "").replace("%%FRIEND%%", friend)
 page = "\n".join(l for l in page.split("\n") if "fonts.googleapis.com" not in l)   # the TV uses the bundled fonts
-for key, f in (("CHARS", "chars.js"), ("DATA", "data.js"), ("APP", "app.js")):
+for key, f in (("CHARS", "chars.js"), ("DATA", "data.js"), ("THAI", "thai.js"), ("APP", "app.js")):
     assert "</script" not in read(f).lower(), f
-    page = page.replace("%%" + key + "%%", read(f))
+    page = page.replace("%%" + key + "%%", read(f) if f != "thai.js" or friend == "elefant" else "")   # the course is only in the Thai app
 out.mkdir(parents=True, exist_ok=True)
 (out / "index.html").write_text(page, encoding="utf8")
 shutil.copytree(web / "fonts", out / "fonts", dirs_exist_ok=True)

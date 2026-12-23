@@ -163,6 +163,17 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface public String friend() { String p = getPackageName(); return p.substring(p.lastIndexOf('.') + 1); }
 
+        /** Private family details (birth dates). They are never part of the app: a parent copies the file to the TV. */
+        @JavascriptInterface public String family() {
+            try {
+                java.io.File dir = getExternalFilesDir(null); if (dir == null) return "";
+                java.io.File f = new java.io.File(dir, "family.json"); if (!f.isFile() || f.length() > 20000) return "";
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f))) { in.readFully(b); }
+                return new String(b, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Exception e) { return ""; }
+        }
+
         @JavascriptInterface public boolean hasMic() { return SpeechRecognizer.isRecognitionAvailable(MainActivity.this); }
 
         @JavascriptInterface public void speak(final String text, final String locale, final double rate) {
