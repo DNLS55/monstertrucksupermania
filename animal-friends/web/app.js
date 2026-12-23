@@ -48,7 +48,29 @@ saved.p = saved.p || {};
 /* On the Claude page the progress is also kept in the artifact's own database, so the Mac app and the phone agree. */
 let remote = null, pushT = 0;
 function push() { if (!remote) return; clearTimeout(pushT); pushT = setTimeout(() => { try { remote.set({ json: JSON.stringify(saved), ts: saved.ts || Date.now() }).catch(() => {}); } catch (e) { /* stays local */ } }, 1500); }
-const save = () => { saved.ts = Date.now(); store.set(KEY, saved); push(); };
+const save = () => { saved.ts = Date.now(); store.set(KEY, saved); push(); homeSync(1500); };
+/* TV and Mac apps share the progress through the helper at home: send ours, get everybody's back, put together. */
+const DEV = store.get("friends.dev", null) || (() => { const d = "d" + Math.random().toString(36).slice(2, 10); store.set("friends.dev", d); return d; })();
+let syncT = 0, syncing = false;
+function homeSync(wait) { if (!TV) return; clearTimeout(syncT); syncT = setTimeout(syncNow, wait || 0); }
+async function syncNow() {
+  if (!P.brain || !P.shares) return;
+  if (syncing) { homeSync(1500); return; }
+  syncing = true;
+  try {
+    for (const p of window.PROFILES) if (saved.p[p.id]) starsOf(saved.p[p.id]);
+    const ts = saved.ts, c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+    const r = await fetch(P.brain.replace(/\/+$/, "") + "/progress/" + F.id, { method: "POST", headers: { "Content-Type": "application/json" }, signal: c.signal, body: JSON.stringify({ p: saved.p }) }).finally(() => clearTimeout(t));
+    if (!r.ok) return;
+    const all = (await r.json()).p || {};
+    if (saved.ts !== ts) { homeSync(1500); return; }                 // something was learned meanwhile: send again first
+    for (const id of Object.keys(all)) saved.p[id] = Object.assign(saved.p[id] || {}, all[id]);
+    store.set(KEY, saved);
+    if (me && $("#badge")) $("#badge").textContent = "⭐ " + rec(me).stars;
+  } catch (e) { /* helper away: everything stays on this device and goes over next time */ } finally { syncing = false; }
+}
+/* stars are counted per device, so nothing is lost or counted twice */
+function starsOf(r) { if (!r.by) r.by = r.stars ? { [DEV]: r.stars } : {}; r.stars = Object.values(r.by).reduce((a, b) => a + b, 0); return r; }
 async function bootSync(use) {
   const db = await use("db"); if (!db) return;
   try {
@@ -87,6 +109,7 @@ const live = (t) => { if (t !== runTok) throw new Stop(); };
 const go = async (t, p) => { const v = await p; live(t); return v; };
 
 /* ---------- platform: speaking, listening, asking ---------- */
+const HELPERS = ["http://192.168.1.124:8787", "http://192.168.1.128:8787"];     // MBP-Plex (always at home), then MBP-HI
 const P = { kind: TV ? "tv" : "web", canAsk: false, canListen: false, autoListen: false, brain: "" };
 let cl = { sample: null, tts: null, dict: null, perms: null };
 let ttsOff = false, askCtl = null;
@@ -201,34 +224,36 @@ async function askBrain(system, turns, onText) {
     const res = await cl.sample([{ role: "user", content: system }, ...turns], { cache: false, signal: askCtl.signal, effort: "low", onText: (u) => onText && onText(u.text) });
     return res.text;
   }
-  if (P.brain) {
-    askCtl = new AbortController();
-    const t = setTimeout(() => askCtl.abort(), 45000);
+  let last = new Error("no brain");
+  for (const base of [P.brain, ...helpers().filter((x) => x !== P.brain)].filter(Boolean)) {
+    askCtl = new AbortController(); const ctl = askCtl;
+    let late = false; const t = setTimeout(() => { late = true; ctl.abort(); }, 45000);
     try {
-      const r = await fetch(P.brain.replace(/\/+$/, "") + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, signal: askCtl.signal,
+      if (base !== P.brain && !(await health(base))) continue;
+      const r = await fetch(base + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
         body: JSON.stringify({ friend: F.id, profile: me ? me.id : "", system, messages: turns }) });
       if (!r.ok) throw new Error("brain " + r.status);
       const j = await r.json(); return String(j.text || "");
-    } finally { clearTimeout(t); }
+    } catch (e) { last = e; if (ctl.signal.aborted && !late) throw e; } finally { clearTimeout(t); }
   }
-  throw new Error("no brain");
+  throw last;
+}
+const helpers = () => [...new Set([saved.brain, ...(TV ? HELPERS : [])].filter(Boolean).map((x) => x.replace(/\/+$/, "")))];
+async function health(base) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
+  try { const r = await fetch(base + "/health", { signal: c.signal }); return r.ok ? await r.json() : null; } catch (e) { return null; } finally { clearTimeout(t); }
 }
 async function checkBrain() {
   if (cl.sample) { P.canAsk = true; return true; }
-  P.canAsk = false;
-  if (!P.brain) return false;
-  try {
-    const c = new AbortController(); const t = setTimeout(() => c.abort(), 2500);
-    const r = await fetch(P.brain.replace(/\/+$/, "") + "/health", { signal: c.signal }); clearTimeout(t);
-    P.canAsk = r.ok;
-  } catch (e) { P.canAsk = false; }
+  const list = helpers(), found = await Promise.all(list.map(health)), i = found.findIndex((x) => x && x.ok);
+  P.canAsk = i >= 0; P.brain = i >= 0 ? list[i] : list[0] || ""; P.shares = i >= 0 && !!found[i].progress;
+  if (P.shares) await syncNow();
   return P.canAsk;
 }
 
 async function bootPlatform() {
   if (P.kind === "tv") {
     P.canListen = !!(TV.hasMic && TV.hasMic()); P.autoListen = P.canListen;
-    P.brain = saved.brain != null ? saved.brain : "http://192.168.1.124:8787";
     await checkBrain(); return;
   }
   const C = window.claude;
@@ -325,7 +350,7 @@ const GAP = [0, 1, 2, 4, 8, 16];
 function grade(p, id, ok) {
   const r = rec(p), it = r.items[id] = r.items[id] || { b: 0, d: 0 };
   it.b = ok ? Math.min(5, it.b + 1) : 1;
-  it.d = today() + (ok ? GAP[it.b] : 0);
+  it.d = today() + (ok ? GAP[it.b] : 0); it.t = Date.now();
   save();
 }
 function choose(p, ids, n) {
@@ -457,9 +482,10 @@ function splitReply(text) {
   return { spoken: spoken.join(" "), sub: [roman.join(" "), gloss.join(" ")].filter(Boolean).join("\n") };
 }
 
-function screenChat() {
+async function screenChat() {
   cancelAll(); show("chat"); turns = []; handsFree = false; silent = 0;
   const t = runTok;
+  if (!P.canAsk) { await checkBrain(); if (t !== runTok) return; }
   if (!P.canAsk) {
     (async () => { try { await say(t, TT.noBrain); if (K) screenGames(); else if (rec(me).level === "fluent") screenHome(); else if (rec(me).level === "toddler") lessonChild(); else lessonAdult(); } catch (e) { /* left */ } })();
     return;
@@ -567,7 +593,7 @@ async function play(id) {
 }
 
 /* ---------- lesson for a small child ---------- */
-function stars(n) { const r = rec(me); r.stars += n; save(); $("#badge").textContent = "⭐ " + r.stars; $("#badge").classList.remove("pop"); void $("#badge").offsetWidth; $("#badge").classList.add("pop"); }
+function stars(n) { const r = starsOf(rec(me)); r.by[DEV] = (r.by[DEV] || 0) + n; starsOf(r); save(); $("#badge").textContent = "⭐ " + r.stars; $("#badge").classList.remove("pop"); void $("#badge").offsetWidth; $("#badge").classList.add("pop"); }
 function waitClick(buttons) { return new Promise((res) => buttons.forEach((b) => b.addEventListener("click", () => { stopSpeaking(); stopListening(); res(b); }, { once: true }))); }
 
 async function lessonChild() {
@@ -849,18 +875,18 @@ function parentsSheet(u) {
   const ov = $("#overlay"); const LV = ["toddler", "beginner", "intermediate", "fluent"], MIN = [0, 10, 15, 20, 30];
   const rows = (SOLO ? [SOLO] : window.PROFILES).map((p) => {
     const r = rec(p);
-    const lv = h("button", { class: "pill", type: "button", text: u.lv[r.level], on: { click: () => { r.level = LV[(LV.indexOf(r.level) + 1) % LV.length]; lv.textContent = u.lv[r.level]; save(); } } });
-    const mn = h("button", { class: "pill", type: "button", text: r.minutes ? r.minutes + " min" : u.off, on: { click: () => { r.minutes = MIN[(MIN.indexOf(r.minutes) + 1) % MIN.length]; mn.textContent = r.minutes ? r.minutes + " min" : u.off; save(); } } });
-    const rs = h("button", { class: "pill", type: "button", text: "🗑", "aria-label": u.reset, on: { click: () => { r.items = {}; r.stars = 0; save(); st.textContent = "⭐ 0 · 0"; } } });
+    const lv = h("button", { class: "pill", type: "button", text: u.lv[r.level], on: { click: () => { r.level = LV[(LV.indexOf(r.level) + 1) % LV.length]; r.ct = Date.now(); lv.textContent = u.lv[r.level]; save(); } } });
+    const mn = h("button", { class: "pill", type: "button", text: r.minutes ? r.minutes + " min" : u.off, on: { click: () => { r.minutes = MIN[(MIN.indexOf(r.minutes) + 1) % MIN.length]; r.ct = Date.now(); mn.textContent = r.minutes ? r.minutes + " min" : u.off; save(); } } });
+    const rs = h("button", { class: "pill", type: "button", text: "🗑", "aria-label": u.reset, on: { click: () => { r.items = {}; r.done = {}; r.by = {}; r.stars = 0; r.rs = Date.now(); save(); st.textContent = "⭐ 0 · 0"; } } });
     const st = h("span", { class: "pstat", text: `⭐ ${r.stars} · ${knownCount(p)}` });
     return h("div", { class: "prow" }, h("strong", { text: p.name }), st, lv, mn, rs);
   });
   const sheet = h("div", { class: "sheet wide" }, h("h2", { text: `${u.parents} · ${F.latin || F.name}` }),
     h("p", { class: "soft", text: `${u.level} · ${u.minutes} · ${u.reset}` }), rows);
   if (!cl.sample) {
-    const inp = h("input", { type: "text", value: P.brain || "", placeholder: "http://192.168.1.124:8787", autocomplete: "off" });
+    const inp = h("input", { type: "text", value: saved.brain || "", placeholder: "http://192.168.1.124:8787", autocomplete: "off" });
     const stat = h("span", { class: "pstat", text: P.canAsk ? "✅ " + u.brainOk : "⚠️ " + u.brainNo });
-    const sv = h("button", { class: "pill", type: "button", text: u.save, on: { click: async () => { P.brain = inp.value.trim(); saved.brain = P.brain; save(); stat.textContent = "…"; await checkBrain(); stat.textContent = P.canAsk ? "✅ " + u.brainOk : "⚠️ " + u.brainNo; } } });
+    const sv = h("button", { class: "pill", type: "button", text: u.save, on: { click: async () => { saved.brain = inp.value.trim(); save(); stat.textContent = "…"; await checkBrain(); stat.textContent = P.canAsk ? "✅ " + u.brainOk : "⚠️ " + u.brainNo; } } });
     sheet.append(h("label", { class: "brain" }, h("span", { text: u.brain }), inp), h("div", { class: "row" }, sv, stat));
   }
   sheet.append(h("div", { class: "row" }, h("button", { class: "pill main", type: "button", text: u.close, on: { click: () => { closeOverlay(); if (me && screen === "home") screenHome(); } } })));

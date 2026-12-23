@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-23T16:31:57Z",
+  "updated": "2026-12-23T16:38:43Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -79,12 +79,12 @@
       "summary": "Adi Adler, a cheerful eagle from the mountains, teaches German words and phrases to little ones and grown-ups, and chats in German.",
       "banner": "art/th.family.adler.png",
       "apk": "apks/th.family.adler.apk",
-      "versionCode": 39,
-      "versionName": "1.0.39",
-      "sha256": "60ccd4acf31869ef386b5807482dd7fd445a797ae26e4122592295aa5002cc0a",
+      "versionCode": 40,
+      "versionName": "1.0.40",
+      "sha256": "e6b33e70d4d7325cc61d83ab44194abc1e4a82d46dad1d7d43f51fc91bdca67d",
       "size": 271526,
-      "changes": "Blue Elephant: a full Thai course for grown-ups with the alphabet, tone rules, reading, grammar and review. All friends: better layout.",
-      "source": "531003a7681706ecffd453e12348011d42c046f7aeab2909ba0cd39d5deb2f92",
+      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
+      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
       "published": "2026-12-23"
     },
     {
@@ -93,12 +93,12 @@
       "summary": "Blue Elephant teaches Thai words and phrases with pronunciation, for little ones and grown-ups, and chats in Thai.",
       "banner": "art/th.family.elefant.png",
       "apk": "apks/th.family.elefant.apk",
-      "versionCode": 39,
-      "versionName": "1.0.39",
-      "sha256": "8784559be6ca47e9bd0584ac4b1fb78220c526e921b5372883f3026506662410",
-      "size": 283814,
-      "changes": "Blue Elephant: a full Thai course for grown-ups with the alphabet, tone rules, reading, grammar and review. All friends: better layout.",
-      "source": "531003a7681706ecffd453e12348011d42c046f7aeab2909ba0cd39d5deb2f92",
+      "versionCode": 40,
+      "versionName": "1.0.40",
+      "sha256": "c63f90ccc0af53712a27c34688cd6c144f2d3d93f276897f8fc4ad622f0f55cf",
+      "size": 287910,
+      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
+      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
       "published": "2026-12-23"
     },
     {
@@ -107,12 +107,12 @@
       "summary": "Paddy Teddy, a London bear with a bowler hat, teaches English words to little ones and chats in British English.",
       "banner": "art/th.family.teddy.png",
       "apk": "apks/th.family.teddy.apk",
-      "versionCode": 39,
-      "versionName": "1.0.39",
-      "sha256": "6c77709d4cad2a89128af005646c343cc790bbe9e09d30ec66a5de8c1ee43a24",
+      "versionCode": 40,
+      "versionName": "1.0.40",
+      "sha256": "16fb1c895fcc1b3c3bdc1b683a3e6818631e6aa2d4e9c4c775ea79898f1f4d71",
       "size": 287910,
-      "changes": "Blue Elephant: a full Thai course for grown-ups with the alphabet, tone rules, reading, grammar and review. All friends: better layout.",
-      "source": "531003a7681706ecffd453e12348011d42c046f7aeab2909ba0cd39d5deb2f92",
+      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
+      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
       "published": "2026-12-23"
     },
     {
@@ -121,12 +121,12 @@
       "summary": "Krake the turquoise octopus is always up for a game: hide and seek, counting and colours. She also loves to chat. In German.",
       "banner": "art/th.family.krake.png",
       "apk": "apks/th.family.krake.apk",
-      "versionCode": 39,
-      "versionName": "1.0.39",
-      "sha256": "4b36d8518661c3816a8d5086e74b864555b59b0a9b02b6593ccec33548228323",
+      "versionCode": 40,
+      "versionName": "1.0.40",
+      "sha256": "ba07c5130e3644ef98371677f9f4b015b90db934be4e35a98099f04ca354b020",
       "size": 267430,
-      "changes": "Blue Elephant: a full Thai course for grown-ups with the alphabet, tone rules, reading, grammar and review. All friends: better layout.",
-      "source": "531003a7681706ecffd453e12348011d42c046f7aeab2909ba0cd39d5deb2f92",
+      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
+      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
       "published": "2026-12-23"
     }
   ],
