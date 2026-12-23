@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-20T19:45:50Z",
+  "updated": "2026-12-23T16:24:23Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -72,6 +72,62 @@
       "changes": "Asks for the family code at start, so the real photos switch on straight away.",
       "source": "3c5b700caae14cb92e125f7986cd1cfbd6d39f6cacf9b7533d54869f96216b14",
       "published": "2026-12-20"
+    },
+    {
+      "id": "th.family.adler",
+      "name": "Adi Adler",
+      "summary": "Adi Adler, a cheerful eagle from the mountains, teaches German words and phrases to little ones and grown-ups, and chats in German.",
+      "banner": "art/th.family.adler.png",
+      "apk": "apks/th.family.adler.apk",
+      "versionCode": 38,
+      "versionName": "1.0.38",
+      "sha256": "520cd2bd3e1cc4acf9d733ce7c5b1cb5de51557fcf7d9a31195639e660235bc2",
+      "size": 267430,
+      "changes": "First version in the store: on-screen guide for the remote, Krake’s games, London look for Paddy Teddy, and a level bar that shows when the TV hears you.",
+      "source": "48f12eb06953a9531caf9a1a0096591ccc73156d8a9e791314b46b4a3d5de78a",
+      "published": "2026-12-23"
+    },
+    {
+      "id": "th.family.elefant",
+      "name": "Blue Elephant",
+      "summary": "Blue Elephant teaches Thai words and phrases with pronunciation, for little ones and grown-ups, and chats in Thai.",
+      "banner": "art/th.family.elefant.png",
+      "apk": "apks/th.family.elefant.apk",
+      "versionCode": 38,
+      "versionName": "1.0.38",
+      "sha256": "afd1ec42b976832e968f55af99e6d6a6808d7032bbd8bf6fe6f097ec5c6f9ec6",
+      "size": 271526,
+      "changes": "First version in the store: on-screen guide for the remote, Krake’s games, London look for Paddy Teddy, and a level bar that shows when the TV hears you.",
+      "source": "48f12eb06953a9531caf9a1a0096591ccc73156d8a9e791314b46b4a3d5de78a",
+      "published": "2026-12-23"
+    },
+    {
+      "id": "th.family.teddy",
+      "name": "Paddy Teddy",
+      "summary": "Paddy Teddy, a London bear with a bowler hat, teaches English words to little ones and chats in British English.",
+      "banner": "art/th.family.teddy.png",
+      "apk": "apks/th.family.teddy.apk",
+      "versionCode": 38,
+      "versionName": "1.0.38",
+      "sha256": "1c6d84d48baf18a7568ecd0302c7d9d56033f5e9afde1b599af98d3c895d95b2",
+      "size": 283814,
+      "changes": "First version in the store: on-screen guide for the remote, Krake’s games, London look for Paddy Teddy, and a level bar that shows when the TV hears you.",
+      "source": "48f12eb06953a9531caf9a1a0096591ccc73156d8a9e791314b46b4a3d5de78a",
+      "published": "2026-12-23"
+    },
+    {
+      "id": "th.family.krake",
+      "name": "Krake, Lucas’ friend",
+      "summary": "Krake the turquoise octopus is always up for a game: hide and seek, counting and colours. She also loves to chat. In German.",
+      "banner": "art/th.family.krake.png",
+      "apk": "apks/th.family.krake.apk",
+      "versionCode": 38,
+      "versionName": "1.0.38",
+      "sha256": "eecabdce1e4eaf11997035442cfc7eee8c66fc66983b4ff12438a0fc97b7e721",
+      "size": 263334,
+      "changes": "First version in the store: on-screen guide for the remote, Krake’s games, London look for Paddy Teddy, and a level bar that shows when the TV hears you.",
+      "source": "48f12eb06953a9531caf9a1a0096591ccc73156d8a9e791314b46b4a3d5de78a",
+      "published": "2026-12-23"
     }
   ],
   "play": []

@@ -3,7 +3,7 @@
 # Then commit and push appstore/ — the TVs see the update the next time Family Apps checks.
 #   appstore/tools/build-all.sh                 only apps that changed
 #   FORCE=1 appstore/tools/build-all.sh         rebuild everything
-#   KART_CHANGES="New course" HORROR_CHANGES="..." JUNK_CHANGES="..." PAIRS_CHANGES="..." STORE_CHANGES="..." appstore/tools/build-all.sh   text for "What is new"
+#   KART_CHANGES="New course" HORROR_CHANGES="..." JUNK_CHANGES="..." PAIRS_CHANGES="..." FRIENDS_CHANGES="..." STORE_CHANGES="..." appstore/tools/build-all.sh   text for "What is new"
 # Needs ANDROID_HOME (Android SDK with build-tools and platform 35) and JDK 17+.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -45,6 +45,23 @@ build th.family.junkyarddrop "$ROOT/junkyard-drop/android/build-apk.sh" Junkyard
 build th.family.familypairs "$ROOT/family-pairs/android/build-apk.sh" FamilyPairs.apk \
   "Memory card game for 1 to 4 players: turn over two cards and find the pairs. Every card is a member of the family or a friend with their name, so Lucas learns who is who. Up to 18 pairs on a 6 × 6 grid. One remote is enough." \
   "${PAIRS_CHANGES:-}" "$ROOT/family-pairs/web" "$ROOT/family-pairs/android/app/src/main" "$ROOT/family-pairs/android/build-apk.sh"
+
+# the four animal friends share one source folder
+FRIEND=adler build th.family.adler "$ROOT/animal-friends/android/build-apk.sh" adler.apk \
+  "Adi Adler, a cheerful eagle from the mountains, teaches German words and phrases to little ones and grown-ups, and chats in German." \
+  "${FRIENDS_CHANGES:-}" "$ROOT/animal-friends/web" "$ROOT/animal-friends/android" "$ROOT/animal-friends/tools"
+
+FRIEND=elefant build th.family.elefant "$ROOT/animal-friends/android/build-apk.sh" elefant.apk \
+  "Blue Elephant teaches Thai words and phrases with pronunciation, for little ones and grown-ups, and chats in Thai." \
+  "${FRIENDS_CHANGES:-}" "$ROOT/animal-friends/web" "$ROOT/animal-friends/android" "$ROOT/animal-friends/tools"
+
+FRIEND=teddy build th.family.teddy "$ROOT/animal-friends/android/build-apk.sh" teddy.apk \
+  "Paddy Teddy, a London bear with a bowler hat, teaches English words to little ones and chats in British English." \
+  "${FRIENDS_CHANGES:-}" "$ROOT/animal-friends/web" "$ROOT/animal-friends/android" "$ROOT/animal-friends/tools"
+
+FRIEND=krake build th.family.krake "$ROOT/animal-friends/android/build-apk.sh" krake.apk \
+  "Krake the turquoise octopus is always up for a game: hide and seek, counting and colours. She also loves to chat. In German." \
+  "${FRIENDS_CHANGES:-}" "$ROOT/animal-friends/web" "$ROOT/animal-friends/android" "$ROOT/animal-friends/tools"
 
 build th.family.appstore "$ROOT/appstore/android/build-apk.sh" FamilyApps.apk \
   "This app: installs and updates the family's games on the TV." \

@@ -9,3 +9,4 @@ playwright-report/
 *.log
 bangkok-kart/android/build/
 bangkok-kart/mac/build/
+animal-friends/android/build/
