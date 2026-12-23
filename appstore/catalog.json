@@ -1,7 +1,7 @@
 {
   "format": "family-apps",
   "version": 1,
-  "updated": "2026-12-23T16:38:43Z",
+  "updated": "2026-12-23T16:45:41Z",
   "apps": [
     {
       "id": "th.family.bangkokkart",
@@ -79,12 +79,12 @@
       "summary": "Adi Adler, a cheerful eagle from the mountains, teaches German words and phrases to little ones and grown-ups, and chats in German.",
       "banner": "art/th.family.adler.png",
       "apk": "apks/th.family.adler.apk",
-      "versionCode": 40,
-      "versionName": "1.0.40",
-      "sha256": "e6b33e70d4d7325cc61d83ab44194abc1e4a82d46dad1d7d43f51fc91bdca67d",
+      "versionCode": 41,
+      "versionName": "1.0.41",
+      "sha256": "57eb9a9911380e23fbdcdad7f85bb044eaa7bcbeae57bf3366ee4c2cba8a189f",
       "size": 271526,
-      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
-      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
+      "changes": "Chatting works again. Stars and lessons are shared between the TV and the Macs.",
+      "source": "41f2391e01004c861f875d293afab0c86afce6135758982415012a95d0ee8d4d",
       "published": "2026-12-23"
     },
     {
@@ -93,12 +93,12 @@
       "summary": "Blue Elephant teaches Thai words and phrases with pronunciation, for little ones and grown-ups, and chats in Thai.",
       "banner": "art/th.family.elefant.png",
       "apk": "apks/th.family.elefant.apk",
-      "versionCode": 40,
-      "versionName": "1.0.40",
-      "sha256": "c63f90ccc0af53712a27c34688cd6c144f2d3d93f276897f8fc4ad622f0f55cf",
+      "versionCode": 41,
+      "versionName": "1.0.41",
+      "sha256": "fe8ac5c55a4465d1dbb95b28b72b378144ff7b492fd7023f585fdaf505ac31e3",
       "size": 287910,
-      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
-      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
+      "changes": "Chatting works again. Stars and lessons are shared between the TV and the Macs.",
+      "source": "41f2391e01004c861f875d293afab0c86afce6135758982415012a95d0ee8d4d",
       "published": "2026-12-23"
     },
     {
@@ -107,12 +107,12 @@
       "summary": "Paddy Teddy, a London bear with a bowler hat, teaches English words to little ones and chats in British English.",
       "banner": "art/th.family.teddy.png",
       "apk": "apks/th.family.teddy.apk",
-      "versionCode": 40,
-      "versionName": "1.0.40",
-      "sha256": "16fb1c895fcc1b3c3bdc1b683a3e6818631e6aa2d4e9c4c775ea79898f1f4d71",
+      "versionCode": 41,
+      "versionName": "1.0.41",
+      "sha256": "e5c16d60a9e656bb0cf48f536b5fdfb6d0f853d1829c674ee61f8b2b5ebf61b3",
       "size": 287910,
-      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
-      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
+      "changes": "Chatting works again. Stars and lessons are shared between the TV and the Macs.",
+      "source": "41f2391e01004c861f875d293afab0c86afce6135758982415012a95d0ee8d4d",
       "published": "2026-12-23"
     },
     {
@@ -121,12 +121,12 @@
       "summary": "Krake the turquoise octopus is always up for a game: hide and seek, counting and colours. She also loves to chat. In German.",
       "banner": "art/th.family.krake.png",
       "apk": "apks/th.family.krake.apk",
-      "versionCode": 40,
-      "versionName": "1.0.40",
-      "sha256": "ba07c5130e3644ef98371677f9f4b015b90db934be4e35a98099f04ca354b020",
+      "versionCode": 41,
+      "versionName": "1.0.41",
+      "sha256": "f2bb2b98b16a7f6a9732c29ae9b2485ff4c9c749ae5c4d61ed9eb4022a9b1dba",
       "size": 267430,
-      "changes": "Chatting works again: finds the thinking helper by itself. Stars and lessons are shared between the TV and the Macs.",
-      "source": "3ad2865c31e71376542d8a530aa16e51c6591087563d1a6521f3aebce4bb8b9c",
+      "changes": "Chatting works again. Stars and lessons are shared between the TV and the Macs.",
+      "source": "41f2391e01004c861f875d293afab0c86afce6135758982415012a95d0ee8d4d",
       "published": "2026-12-23"
     }
   ],

@@ -19,7 +19,8 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const today = () => Math.floor((Date.now() + 7 * 3600e3) / 86400e3);   // day number, Bangkok time
 
-const TV = window.TVBridge || null;
+const TV = window.TVBridge || null, MAC = !!(TV && TV.mac);     // the Mac apps use the same bridge as the TV
+if (MAC) for (const [k, v] of [["de", "Klick und sprich"], ["en", "Click and speak"], ["th", "คลิกแล้วพูด"]]) window.UI[k].tapTalk = v;
 const friendId = (TV && TV.friend && TV.friend()) || location.hash.replace("#", "") || window.FRIEND_DEFAULT || "adler";
 const F = window.FRIENDS[friendId] || window.FRIENDS.adler;
 const ART = window.FRIEND_ART[F.id];
@@ -54,13 +55,13 @@ const DEV = store.get("friends.dev", null) || (() => { const d = "d" + Math.rand
 let syncT = 0, syncing = false;
 function homeSync(wait) { if (!TV) return; clearTimeout(syncT); syncT = setTimeout(syncNow, wait || 0); }
 async function syncNow() {
-  if (!P.brain || !P.shares) return;
+  if (!P.shares) return;
   if (syncing) { homeSync(1500); return; }
   syncing = true;
   try {
     for (const p of window.PROFILES) if (saved.p[p.id]) starsOf(saved.p[p.id]);
     const ts = saved.ts, c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
-    const r = await fetch(P.brain.replace(/\/+$/, "") + "/progress/" + F.id, { method: "POST", headers: { "Content-Type": "application/json" }, signal: c.signal, body: JSON.stringify({ p: saved.p }) }).finally(() => clearTimeout(t));
+    const r = await fetch(P.shares + "/progress/" + F.id, { method: "POST", headers: { "Content-Type": "application/json" }, signal: c.signal, body: JSON.stringify({ p: saved.p }) }).finally(() => clearTimeout(t));
     if (!r.ok) return;
     const all = (await r.json()).p || {};
     if (saved.ts !== ts) { homeSync(1500); return; }                 // something was learned meanwhile: send again first
@@ -238,7 +239,7 @@ async function askBrain(system, turns, onText) {
   }
   throw last;
 }
-const helpers = () => [...new Set([saved.brain, ...(TV ? HELPERS : [])].filter(Boolean).map((x) => x.replace(/\/+$/, "")))];
+const helpers = () => [...new Set([saved.brain, ...(TV ? HELPERS : []), MAC ? "http://localhost:8787" : ""].filter(Boolean).map((x) => x.replace(/\/+$/, "")))];
 async function health(base) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
   try { const r = await fetch(base + "/health", { signal: c.signal }); return r.ok ? await r.json() : null; } catch (e) { return null; } finally { clearTimeout(t); }
@@ -246,7 +247,7 @@ async function health(base) {
 async function checkBrain() {
   if (cl.sample) { P.canAsk = true; return true; }
   const list = helpers(), found = await Promise.all(list.map(health)), i = found.findIndex((x) => x && x.ok);
-  P.canAsk = i >= 0; P.brain = i >= 0 ? list[i] : list[0] || ""; P.shares = i >= 0 && !!found[i].progress;
+  P.canAsk = i >= 0; P.brain = i >= 0 ? list[i] : list[0] || ""; const k = found.findIndex((x) => x && x.ok && x.progress); P.shares = k >= 0 ? list[k] : "";     // the one that keeps the progress may be another one
   if (P.shares) await syncNow();
   return P.canAsk;
 }
@@ -897,7 +898,7 @@ function parentsSheet(u) {
 function paintChrome() {
   const u = me ? ui : window.UI[L];
   $("#title").textContent = F.title;
-  $("#help").textContent = "? " + u.help; $("#hint").textContent = u.hint; $("#hint").hidden = P.kind !== "tv";
+  $("#help").textContent = "? " + u.help; $("#hint").textContent = u.hint; $("#hint").hidden = P.kind !== "tv" || MAC; if (MAC) $("#help").hidden = true;
   $("#back").textContent = "← " + u.back; $("#parents").textContent = "⚙ " + u.parents;
   document.documentElement.lang = L;
 }
@@ -936,7 +937,7 @@ function start() {
   $("#parents").addEventListener("click", openParents); $("#help").addEventListener("click", openGuide);
   document.body.dataset.tv = P.kind === "tv" ? "1" : "0";
   screenWho(true);
-  if (P.kind === "tv" && !saved.guide) openGuide();
+  if (P.kind === "tv" && !MAC && !saved.guide) openGuide();
   bootPlatform().then(() => {
     if (SOLO && screen === "home" && P.kind === "tv") { const t = runTok; say(t, hello(me)).catch(() => {}); return; } if (screen === "who" && P.kind === "tv") { const t = runTok; say(t, TT.who).catch(() => {}); } });
 }
